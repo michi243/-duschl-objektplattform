@@ -1,10 +1,11 @@
 {
-  "version": "3.57.37",
+  "version": "3.57.38",
   "release_date": "2026-11-27",
   "channel": "development",
   "status": "testbetrieb",
   "scope": "Objektplattform einschließlich Personalmanagement und Kundenanfragen",
   "notes": [
+    "Winterdienst: automatische lokale Wiederherstellung von Fotoreferenzen und Zwischenstand je Mandant, Nutzer und Einsatz; Pflichtfoto-Upload bricht bei fehlender lokaler Datei ab. Apple-Fotomediathek weiterhin nur per Benutzerfreigabe.",
     "Winterdienst: Vorherfoto optional; mindestens ein Nachherfoto für Leistungsabschluss erforderlich. Beide Validierungsebenen und Hinweise angepasst.",
     "Winterdienst: kompakter Leistungsnachweis mit Vorher-/Nachherfoto, vorbelegter korrigierbarer Tätigkeit, explizitem Abschluss oder offenem Zwischenstand. Vertiefte Checklisten freiwillig, ohne automatische Bestätigung. Abschlussstatus erst nach Fotospeicherung. Andere Fachprozesse unverändert.",
     "Winterdienst: freie Objektauswahl unabhängig von der geplanten Reihenfolge; Auswahl bleibt bei Aktualisierung erhalten, keine Dokumentationsumleitung. Begonnene/teilweise erledigte Touren werden korrekt angezeigt. Keine Änderung an SQL, RLS oder Einsatzzuweisung.",

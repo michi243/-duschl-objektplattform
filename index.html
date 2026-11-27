@@ -12851,7 +12851,7 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.37';
+let APP_VERSION='3.57.38';
 let APP_RELEASE_DATE='27.11.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
@@ -16425,8 +16425,8 @@ async function cloudSaveFinding(id,data){
   // und danach Verknüpfung in public.media.
   let cloudBefore=[],cloudAfter=[];
   try{
-    cloudBefore=await uploadFindingPhotos(row.id,'before',data.beforePhotos||[]);
-    cloudAfter=await uploadFindingPhotos(row.id,'after',data.afterPhotos||[]);
+    cloudBefore=await uploadFindingPhotos(row.id,'before',data.beforePhotos||[],data.quickWinter===true);
+    cloudAfter=await uploadFindingPhotos(row.id,'after',data.afterPhotos||[],data.quickWinter===true);
     await cloudReplacePhotoRefs(row.id,data,cloudBefore,cloudAfter);
     row.__beforePhotos=cloudBefore;
     row.__afterPhotos=cloudAfter;
@@ -20577,13 +20577,13 @@ async function photoRefToBlob(ref){
   }
   return null;
 }
-async function uploadFindingPhotos(findingId,which,refs){
+async function uploadFindingPhotos(findingId,which,refs,strict=false){
   const out=[];
   for(let i=0;i<(refs||[]).length;i++){
     const ref=refs[i];
     if(isCloudMediaRef(ref)){out.push(ref);continue}
     const blob=await photoRefToBlob(ref);
-    if(!blob)continue;
+    if(!blob){if(strict)throw Error('Lokal gespeichertes Foto fehlt. Bitte erneut auswählen.');continue;}
     const ext=(blob.type||'image/jpeg').includes('png')?'png':'jpg';
     const path=`${findingId}/${which}/${Date.now()}_${i}_${Math.random().toString(36).slice(2,8)}.${ext}`;
     out.push(await cloudMediaPut(path,blob));
@@ -31554,6 +31554,51 @@ async function deleteInspection(id){
   }
 }
 
+// Recovery index is scoped to the active tenant, account, execution and finding.
+function wsQuickRecoveryKey(ctx,editId){
+  const scope=[currentOrganizationId(),currentUserId(),ctx?.executionId,editId].map(x=>String(x||''));
+  return scope.every(Boolean)?'ds-winter-photo-recovery-v1:'+scope.map(encodeURIComponent).join(':'):'';
+}
+function wsQuickReadRecovery(key){
+  if(!key)return null;
+  try{
+    const v=JSON.parse(localStorage.getItem(key)||'null');
+    return v?.version===1&&Array.isArray(v.before)&&Array.isArray(v.after)?v:null;
+  }catch(e){console.warn('Lokaler Winterdienstentwurf konnte nicht gelesen werden',e);return null;}
+}
+function wsQuickWriteRecovery(root,draft=photoDraft,fields=null){
+  const key=root?.dataset.recoveryKey;if(!key)return false;
+  const status=root.querySelector('[data-ws-recovery-status]');
+  try{
+    const value={version:1,before:[...(draft.before||[])].slice(0,5),after:[...(draft.after||[])].slice(0,5),
+      activity:fields?.activity??document.getElementById('fActivity')?.value??'',
+      note:fields?.note??document.getElementById('fCompletionNote')?.value??'',updatedAt:new Date().toISOString()};
+    localStorage.setItem(key,JSON.stringify(value));
+    if(status)status.textContent='Zwischenstand lokal gesichert · beim erneuten Öffnen wieder verfügbar';
+    return true;
+  }catch(e){if(status)status.textContent='Lokale Sicherung fehlgeschlagen – bitte Bilder in Fotos sichern.';return false;}
+}
+function wsQuickRecoveryChanged(){
+  const root=document.getElementById('wsQuickFinding');if(root)wsQuickWriteRecovery(root);
+}
+async function wsQuickCapture(w,input,root){
+  if(root.dataset.capturePending==='1'||root.dataset.saving==='1'){input.value='';return;}
+  const files=[...(input.files||[])],draft={before:[...photoDraft.before],after:[...photoDraft.after]};
+  const fields={activity:document.getElementById('fActivity')?.value||'',note:document.getElementById('fCompletionNote')?.value||''};
+  if(files.length>5-draft[w].length){alert('Maximal 5 Bilder pro Bereich.');input.value='';return;}
+  root.dataset.capturePending='1';
+  try{
+    for(const file of files){
+      const p=await readPhoto(file);if(!p)throw Error('Bild konnte nicht gelesen werden.');
+      const id='draft_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+      await mediaPut(id,dataUrlToBlob(p));draft[w].push('media:'+id);
+      const stillOpen=document.getElementById('wsQuickFinding')===root;
+      if(stillOpen){photoDraft[w]=[...draft[w]];renderPhotoDraft(w);}
+      if(!wsQuickWriteRecovery(root,draft,stillOpen?null:fields))alert('Wiederherstellung nicht gesichert. Bitte das Bild zusätzlich über „In Fotos sichern“ sichern.');
+    }
+  }catch(e){alert('Foto konnte nicht lokal gesichert werden: '+(e.message||e));}
+  finally{root.dataset.capturePending='0';input.value='';}
+}
 function wsQuickPhotoHtml(which,label){
   const cap=which==='before'?'Before':'After';
   return `<div class="card" style="margin-top:12px">
@@ -31572,7 +31617,7 @@ function wsOpenQuickFinding(f,ctx,editId){
   const labels={control:'Kontrollfahrt',grit:'Streuen',clear:'Räumen',clear_and_grit:'Räumen + Streuen'};
   const activity=labels[action]||action||ctx.activity||'Winterdienst';
   const existingDone=f.status==='Erledigt';
-  modal(`<div id="wsQuickFinding">
+  modal(`<div id="wsQuickFinding" data-recovery-key="${esc(wsQuickRecoveryKey(ctx,editId))}">
     <h2 style="margin-bottom:4px">Winterdienst · Leistungsnachweis</h2>
     <strong>${esc(ctx.objectName||'Objekt')}</strong>
     <div class="muted">${esc(ctx.serviceDate||'')} · ${esc(ctx.tourName||'Winterdienst')}</div>
@@ -31584,10 +31629,11 @@ function wsOpenQuickFinding(f,ctx,editId){
     <input type="hidden" id="fAreaCustom" value="${esc(f.area||'')}">
     <input type="hidden" id="fAreaDetail" value="${esc(f.areaDetail||'')}">
     <input type="hidden" id="fServiceNote" value="${esc(f.description||'')}">
-    <div style="margin-top:10px"><label>Leistung</label><select id="fActivity">${[...new Set([activity,'Räumen + Streuen','Streuen','Räumen','Kontrollfahrt'])].map(x=>`<option value="${esc(x)}" ${x===activity?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+    <div style="margin-top:10px"><label>Leistung</label><select id="fActivity" onchange="wsQuickRecoveryChanged()">${[...new Set([activity,'Räumen + Streuen','Streuen','Räumen','Kontrollfahrt'])].map(x=>`<option value="${esc(x)}" ${x===activity?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
     ${wsQuickPhotoHtml('before','1. Vorher')}
     ${wsQuickPhotoHtml('after','2. Nachher')}
-    <details style="margin-top:12px"><summary>Bemerkung / Abweichung (optional)</summary><textarea id="fCompletionNote" placeholder="Besonderheiten dokumentieren">${esc(f.completionNote||'')}</textarea></details>
+    <details style="margin-top:12px"><summary>Bemerkung / Abweichung (optional)</summary><textarea id="fCompletionNote" oninput="wsQuickRecoveryChanged()" placeholder="Besonderheiten dokumentieren">${esc(f.completionNote||'')}</textarea></details>
+    <div class="muted" data-ws-recovery-status style="margin-top:10px">Fotos werden lokal zwischengesichert. Für die Apple-Fotomediathek bei jedem Bild „In Fotos sichern“ wählen.</div>
     <div class="muted" style="margin-top:14px">Mit „Erledigt“ bestätigst du die angezeigte Leistung. Mindestens ein Nachherfoto ist erforderlich; Vorherfotos sind freiwillig. Offene Leistungen bleiben offen.</div>
     <div style="display:grid;gap:8px;margin-top:10px">
       <button type="button" class="primary" data-ws-quick-save onclick="wsSaveQuickFinding('${esc(editId)}',true)">Erledigt – speichern</button>
@@ -31595,10 +31641,26 @@ function wsOpenQuickFinding(f,ctx,editId){
     </div>
   </div>`);
   initPhotoDraft(f);
+  const root=document.getElementById('wsQuickFinding');
+  const saved=wsQuickReadRecovery(root?.dataset.recoveryKey);
+  if(saved){
+    photoDraft.before=saved.before.slice(0,5);photoDraft.after=saved.after.slice(0,5);
+    const activityInput=document.getElementById('fActivity');
+    if(saved.activity&&activityInput){
+      if(!Array.from(activityInput.options).some(o=>o.value===saved.activity))activityInput.add(new Option(saved.activity,saved.activity));
+      activityInput.value=saved.activity;
+    }
+    document.getElementById('fCompletionNote').value=saved.note||'';
+    renderPhotoDraft('before');renderPhotoDraft('after');
+    const info=root.querySelector('[data-ws-recovery-status]');
+    if(info)info.textContent='Lokaler Zwischenstand wiederhergestellt · bitte prüfen und speichern';
+  }
 }
 async function wsSaveQuickFinding(id,done){
   const root=document.getElementById('wsQuickFinding');
   if(!root||root.dataset.saving==='1')return;
+  if(root.dataset.capturePending==='1'){alert('Foto wird noch lokal gesichert.');return;}
+  wsQuickWriteRecovery(root);
   if(done&&!(photoDraft.after||[]).length){
     alert('Für den Abschluss bitte mindestens ein Nachherfoto aufnehmen.');return;
   }
@@ -31952,8 +32014,11 @@ function renderPhotoDraft(w){
  if(c)c.textContent=`${a.length} von 5 Bildern`;
 }
 async function removeDraftPhoto(w,i){
+ const root=document.getElementById('wsQuickFinding');
+ if(root&&(root.dataset.capturePending==='1'||root.dataset.saving==='1'))return;
  const ref=photoDraft[w][i];
  photoDraft[w].splice(i,1);
+ if(root&&!wsQuickWriteRecovery(root)){photoDraft[w].splice(i,0,ref);alert('Änderung konnte nicht lokal gesichert werden.');return;}
  if(isMediaRef(ref)&&mediaId(ref).startsWith('draft_')){try{await mediaDelete(mediaId(ref))}catch(_){}}
  renderPhotoDraft(w)
 }
@@ -31963,7 +32028,11 @@ async function savePhotoToDevice(which,index){
   try{
     const blob=await photoRefToBlob(data);
     if(!blob)throw new Error('Bild nicht gefunden');
-    const file=new File([blob],`Duschl_Service_${Date.now()}.jpg`,{type:'image/jpeg'});
+    const quick=document.getElementById('wsQuickFinding');
+    const ctx=quick?winterDocumentationContext:null;
+    const label=ctx?String(ctx.objectName||'Objekt').replace(/[^a-zA-Z0-9äöüÄÖÜß_-]+/g,'_').slice(0,60):'Foto';
+    const date=ctx?.serviceDate||new Date().toISOString().slice(0,10);
+    const file=new File([blob],`Duschl_Service_${date}_${label}_${which}_${Date.now()}.jpg`,{type:'image/jpeg'});
     if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
       await navigator.share({files:[file],title:'Duschl Service Foto'});
       return;
@@ -31979,6 +32048,8 @@ async function savePhotoToDevice(which,index){
 }
 
 async function handlePhotoSelection(w,input){
+ const quickRoot=document.getElementById('wsQuickFinding');
+ if(quickRoot)return wsQuickCapture(w,input,quickRoot);
  const files=[...(input?.files||[])],free=5-photoDraft[w].length;
  if(files.length>free){alert(`Es können noch maximal ${free} Bilder ergänzt werden.`);input.value='';return}
  for(const file of files){
@@ -32204,6 +32275,7 @@ async function saveFinding(id){
       if(!checklistComplete){cloudSetStatus('Checkliste offen · Abschluss noch nicht möglich','wait');return;}
     }
     cloudSetStatus('Dokumentation und Fotos werden gespeichert …','wait');
+    const recoveryKey=quickWinter?document.getElementById('wsQuickFinding')?.dataset.recoveryKey:'';
     const row=await cloudSaveFinding(id,{...data,quickWinter});
 
     const internalTaskReturnContext=internalTaskDocumentationContext
@@ -32310,6 +32382,9 @@ async function saveFinding(id){
     const savedAfter=(row.__afterPhotos||[]).slice(0,5);
     cloudLocal.beforePhotos=savedBefore; cloudLocal.afterPhotos=savedAfter;
     cloudLocal.beforePhoto=savedBefore[0]||''; cloudLocal.afterPhoto=savedAfter[0]||'';
+    if(recoveryKey&&savedBefore.length===beforePhotos.length&&savedAfter.length===afterPhotos.length){
+      try{localStorage.removeItem(recoveryKey);}catch(e){console.warn('Lokaler Zwischenstand konnte nicht entfernt werden',e);}
+    }
     try{
       await syncRoutedWorkOrdersForFinding(row.id, data.status==='Erledigt');
       await cloudLoadExternalOrders(false);
