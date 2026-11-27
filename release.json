@@ -1,10 +1,11 @@
 {
-  "version": "3.57.36",
+  "version": "3.57.37",
   "release_date": "2026-11-27",
   "channel": "development",
   "status": "testbetrieb",
   "scope": "Objektplattform einschließlich Personalmanagement und Kundenanfragen",
   "notes": [
+    "Winterdienst: Vorherfoto optional; mindestens ein Nachherfoto für Leistungsabschluss erforderlich. Beide Validierungsebenen und Hinweise angepasst.",
     "Winterdienst: kompakter Leistungsnachweis mit Vorher-/Nachherfoto, vorbelegter korrigierbarer Tätigkeit, explizitem Abschluss oder offenem Zwischenstand. Vertiefte Checklisten freiwillig, ohne automatische Bestätigung. Abschlussstatus erst nach Fotospeicherung. Andere Fachprozesse unverändert.",
     "Winterdienst: freie Objektauswahl unabhängig von der geplanten Reihenfolge; Auswahl bleibt bei Aktualisierung erhalten, keine Dokumentationsumleitung. Begonnene/teilweise erledigte Touren werden korrekt angezeigt. Keine Änderung an SQL, RLS oder Einsatzzuweisung.",
     "Offline-Müllmonitoring-Pilot: PWA-Offlineoberfläche mit lokalem IndexedDB-Puffer (72 Stunden), QR-Erkennung, täglichem Dublettencheck und automatischer Synchronisation nach Wiederverbindung. Mandant, Benutzer und Objekt strikt getrennt; keine Offline-Freigaben oder Entscheidungen.",

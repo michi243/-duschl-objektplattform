@@ -12851,7 +12851,7 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.36';
+let APP_VERSION='3.57.37';
 let APP_RELEASE_DATE='27.11.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
@@ -31557,7 +31557,7 @@ async function deleteInspection(id){
 function wsQuickPhotoHtml(which,label){
   const cap=which==='before'?'Before':'After';
   return `<div class="card" style="margin-top:12px">
-    <strong>${label} *</strong>
+    <strong>${label} ${which==='before'?'(optional)':'*'}</strong>
     <div class="row" style="margin:10px 0;gap:8px;flex-wrap:wrap">
       <button type="button" class="primary" onclick="document.getElementById('f${cap}Camera').click()">Foto aufnehmen</button>
       <button type="button" onclick="document.getElementById('f${cap}Photo').click()">Foto auswählen</button>
@@ -31588,7 +31588,7 @@ function wsOpenQuickFinding(f,ctx,editId){
     ${wsQuickPhotoHtml('before','1. Vorher')}
     ${wsQuickPhotoHtml('after','2. Nachher')}
     <details style="margin-top:12px"><summary>Bemerkung / Abweichung (optional)</summary><textarea id="fCompletionNote" placeholder="Besonderheiten dokumentieren">${esc(f.completionNote||'')}</textarea></details>
-    <div class="muted" style="margin-top:14px">Mit „Erledigt“ bestätigst du die angezeigte Leistung und beide Fotos. Offene Leistungen bleiben offen.</div>
+    <div class="muted" style="margin-top:14px">Mit „Erledigt“ bestätigst du die angezeigte Leistung. Mindestens ein Nachherfoto ist erforderlich; Vorherfotos sind freiwillig. Offene Leistungen bleiben offen.</div>
     <div style="display:grid;gap:8px;margin-top:10px">
       <button type="button" class="primary" data-ws-quick-save onclick="wsSaveQuickFinding('${esc(editId)}',true)">Erledigt – speichern</button>
       ${existingDone?'':`<button type="button" data-ws-quick-save onclick="wsSaveQuickFinding('${esc(editId)}',false)">Noch offen – Zwischenstand speichern</button>`}
@@ -31599,8 +31599,8 @@ function wsOpenQuickFinding(f,ctx,editId){
 async function wsSaveQuickFinding(id,done){
   const root=document.getElementById('wsQuickFinding');
   if(!root||root.dataset.saving==='1')return;
-  if(done&&(!(photoDraft.before||[]).length||!(photoDraft.after||[]).length)){
-    alert('Für den Abschluss bitte mindestens ein Vorher- und ein Nachherfoto aufnehmen.');return;
+  if(done&&!(photoDraft.after||[]).length){
+    alert('Für den Abschluss bitte mindestens ein Nachherfoto aufnehmen.');return;
   }
   root.dataset.saving='1';
   const buttons=root.querySelectorAll('[data-ws-quick-save]');
@@ -32196,8 +32196,8 @@ async function saveFinding(id){
     // Winterdienst: Fotos + ausdrückliche Leistungsbestätigung sind der reguläre Nachweis.
     // Detaillierte Checklisten bleiben eigenständig und werden nicht automatisch abgehakt.
     const quickWinter=!!winterDocumentationContext?.executionId&&String(winterDocumentationContext.findingId)===String(id)&&!!document.getElementById('wsQuickFinding');
-    if(quickWinter&&data.status==='Erledigt'&&(!beforePhotos.length||!afterPhotos.length)){
-      alert('Für den Winterdienstabschluss fehlen Vorher- oder Nachherfotos.');return;
+    if(quickWinter&&data.status==='Erledigt'&&!afterPhotos.length){
+      alert('Für den Winterdienstabschluss fehlt ein Nachherfoto.');return;
     }
     if(!quickWinter&&winterDocumentationContext?.executionId&&data.status==='Erledigt'){
       const checklistComplete=await dsChecklistRequireComplete('winter_execution',winterDocumentationContext.executionId,{open:true});
@@ -37227,7 +37227,7 @@ async function wsOpenExecution(id){
         <div class="winter-central-doc-card" style="margin-top:14px">
           <strong>Zentrale Leistungsdokumentation</strong>
           <div class="muted" style="margin-top:5px">
-            Ein Vorher- und ein Nachherfoto aufnehmen, dann die Leistung als erledigt bestätigen. Weitere Bilder und Bemerkungen sind freiwillig.
+            Mindestens ein Nachherfoto aufnehmen, dann die Leistung als erledigt bestätigen. Vorherfotos, weitere Bilder und Bemerkungen sind freiwillig.
           </div>
           ${linkedDoc?`
             <div style="margin-top:8px"><strong>${wsEsc(linkedDoc.title||'Winterdienst')}</strong> · ${wsEsc(linkedDoc.status||'Offen')}</div>
