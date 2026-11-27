@@ -1,10 +1,11 @@
 {
-  "version": "3.57.38",
+  "version": "3.57.39",
   "release_date": "2026-11-27",
   "channel": "development",
   "status": "testbetrieb",
   "scope": "Objektplattform einschließlich Personalmanagement und Kundenanfragen",
   "notes": [
+    "Objektbetreuer-Dashboard: widersprüchlichen Flexbox-Override der Meldungen-Kachel korrigiert. Gemeinsames Grid für Symbol, Titel/Untertitel, Anzahl und Pfeil; Klicklogik und Statusfarben unverändert.",
     "Winterdienst: automatische lokale Wiederherstellung von Fotoreferenzen und Zwischenstand je Mandant, Nutzer und Einsatz; Pflichtfoto-Upload bricht bei fehlender lokaler Datei ab. Apple-Fotomediathek weiterhin nur per Benutzerfreigabe.",
     "Winterdienst: Vorherfoto optional; mindestens ein Nachherfoto für Leistungsabschluss erforderlich. Beide Validierungsebenen und Hinweise angepasst.",
     "Winterdienst: kompakter Leistungsnachweis mit Vorher-/Nachherfoto, vorbelegter korrigierbarer Tätigkeit, explizitem Abschluss oder offenem Zwischenstand. Vertiefte Checklisten freiwillig, ohne automatische Bestätigung. Abschlussstatus erst nach Fotospeicherung. Andere Fachprozesse unverändert.",

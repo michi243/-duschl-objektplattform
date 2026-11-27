@@ -7573,7 +7573,8 @@ body.or-wizard-open{overflow:hidden!important}
 <style id="ds-om-dashboard-resident-reports-v35712">
 /* Neue und ungeprüfte Bewohner-Meldungen gehören zum operativen Eingang des Objektbetreuers. */
 #operationalDashboard.om-dashboard-mode #kpiResidentReportsCard{
-  display:flex!important;
+  /* Same grid as the other operational KPI cards; flex breaks the shared grid placement. */
+  display:grid!important;
   order:1!important;
 }
 #operationalDashboard.om-dashboard-mode #kpiResidentReportsCard .tenant-kpi-sub{
@@ -12851,7 +12852,7 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.38';
+let APP_VERSION='3.57.39';
 let APP_RELEASE_DATE='27.11.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
