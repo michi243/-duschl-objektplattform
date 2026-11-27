@@ -5473,7 +5473,13 @@ table td,table th{
   display:inline-flex;
   align-items:center;
   gap:10px;
-  min-width:210px;
+  min-width:0;
+  width:100%;
+}
+.ws-run-object-btn.ws-stop-selected{
+  outline:2px solid #58a6ff;
+  outline-offset:-2px;
+  background:rgba(88,166,255,.13);
 }
 .ws-run-object-number{
   display:inline-flex;
@@ -9650,7 +9656,7 @@ WINTERDIENST RÄUMKARTE
   </div>
 
   <div class="card" style="margin-top:14px">
-    <h3>Aktiver Objekteinsatz</h3>
+    <h3>Ausgewählter Objekteinsatz</h3>
     <div id="wsExecutionPanel"><span class="muted">Noch kein Einsatz geöffnet.</span></div>
   </div>
 </section>
@@ -12845,8 +12851,8 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.34';
-let APP_RELEASE_DATE='07.11.2026';
+let APP_VERSION='3.57.35';
+let APP_RELEASE_DATE='27.11.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
    - Multi-User/Multi-Mandant: User-Identität und Mandantenrolle getrennt.
@@ -32252,8 +32258,11 @@ async function saveFinding(id){
       await loadWinterService();
       const runCompleted=await wsSyncRunCompletion(returnToWinter.runId);
       if(!runCompleted){
-        await wsOpenNextExecutionInRun(returnToWinter.runId,{fallbackExecutionId:returnToWinter.executionId});
+        const savedStop=(wsState.executions||[]).find(x=>String(x.id)===String(returnToWinter.executionId));
+        if(savedStop&&String(savedStop.status)!=='completed')await wsOpenExecution(savedStop.id);
+        else await wsOpenNextExecutionInRun(returnToWinter.runId,{fallbackExecutionId:returnToWinter.executionId});
       }
+      if(wsIsWinterOperative())wsRenderMyWinterOrders();
       if(winterLinkError){
         alert(
           'Die Leistungsdokumentation wurde gespeichert, aber der Winterdienst-Status konnte nicht synchronisiert werden.\n\n' +
@@ -36487,7 +36496,7 @@ function wsRunStatus(r){
   const xs=wsState.executions.filter(x=>String(x.run_id)===String(r.id));
   const persisted=String(r?.status||'').toLowerCase();
   if(xs.length && xs.every(x=>String(x.status)==='completed'))return 'completed';
-  if(xs.some(x=>String(x.status)==='active'))return 'active';
+  if(xs.some(x=>['active','completed'].includes(String(x.status))))return 'active';
   if(persisted==='completed')return 'completed';
   if(persisted==='active'||persisted==='in_progress')return 'active';
   return 'planned';
@@ -36638,15 +36647,17 @@ function wsRunCard(r){
   const status=wsRunStatus(r);
   const title=r.tour_name||r.name||r.template_name||'Tagestour';
   const completed=xs.filter(x=>String(x.status)==='completed').length;
-  const nextOpen=xs.find(x=>String(x.status||'')!=='completed')||null;
+  const nextOpen=xs.find(x=>String(x.status||'planned')==='planned')||null;
   const nextOpenName=nextOpen?objName(nextOpen.object_id):'';
+  const activeStops=xs.filter(x=>String(x.status)==='active');
 
   const stopButtons=xs.map((x,i)=>{
     const name=objName(x.object_id);
     const stopStatus=String(x.status||'planned');
     const statusLabel=wsStatusLabel(stopStatus);
     const action=wsServiceActionLabel(x.service_action);
-    return `<button class="btn secondary ws-run-object-btn" style="margin:3px 6px 3px 0;text-align:left" onclick="wsOpenExecution('${x.id}')">
+    const selected=String(x.id)===String(wsSelectedExecutionId);
+    return `<button type="button" class="btn secondary ws-run-object-btn${selected?' ws-stop-selected':''}" data-ws-execution="${wsEsc(x.id)}" aria-pressed="${selected?'true':'false'}" style="margin:3px 0;text-align:left" onclick="wsSelectExecution('${wsEsc(x.id)}')">
       <span class="ws-run-object-number">${i+1}</span>
       <span class="ws-run-object-text">
         <strong>${wsEsc(name)}</strong>
@@ -36663,7 +36674,8 @@ function wsRunCard(r){
           ${xs.length} Objekt${xs.length===1?'':'e'} · ${completed}/${xs.length} erledigt · Ausgeführt von: ${wsEsc(assignee)}
         </div>
         ${fallbackNames.length?`<div class="muted" style="margin-top:3px"><strong>Fallback:</strong> ${fallbackNames.map(wsEsc).join(' · ')}</div>`:''}
-        ${nextOpenName?`<div class="muted" style="margin-top:3px"><strong>Nächster Stopp:</strong> ${wsEsc(nextOpenName)}</div>`:''}
+        ${activeStops.length?`<div class="muted" style="margin-top:3px"><strong>Begonnen:</strong> ${activeStops.map(x=>wsEsc(objName(x.object_id))).join(' · ')}</div>`:''}
+        ${nextOpenName?`<div class="muted" style="margin-top:3px"><strong>Empfohlener nächster Stopp:</strong> ${wsEsc(nextOpenName)}</div>`:''}
       </div>
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
         <span class="badge">${wsEsc(wsRunStatusLabel(status))}</span>
@@ -36676,7 +36688,8 @@ function wsRunCard(r){
           :''}
       </div>
     </div>
-    <div class="ws-run-object-list" style="margin-top:10px">${stopButtons}</div>
+    <div class="muted" style="margin-top:10px">Objekte frei antippen. Die Nummern zeigen die geplante Reihenfolge.</div>
+    <div class="ws-run-object-list" style="margin-top:6px">${stopButtons}</div>
   </div>`;
 }
 function wsRenderGroupedRuns(){
@@ -36768,18 +36781,7 @@ function wsMyOpenExecutions(){
 
 async function wsOpenMyWinterService(){
   await loadWinterService();
-  const open=wsMyOpenExecutions();
-  if(open.length===1){
-    await wsOpenExecution(open[0].id);
-    return;
-  }
-  const runs=wsMyRuns();
-  if(runs.length===1){
-    const first=wsState.executions
-      .filter(x=>String(x.run_id)===String(runs[0].id))
-      .sort((a,b)=>(Number(a.sort_order||0)-Number(b.sort_order||0)))[0];
-    if(first){ await wsOpenExecution(first.id); return; }
-  }
+  // loadWinterService preserves the selected stop and supplies a default.
   wsRenderMyWinterOrders();
 }
 
@@ -36839,15 +36841,22 @@ function wsExecutionsForRunOrdered(runId){
 
 function wsNextOpenExecutionForRun(runId){
   const xs=wsExecutionsForRunOrdered(runId);
-  return xs.find(x=>String(x.status||'')!=='completed')||null;
+  return xs.find(x=>String(x.status)==='active')||xs.find(x=>String(x.status||'planned')==='planned')||null;
 }
 
-function wsPriorOpenExecution(execution){
-  if(!execution)return null;
-  const xs=wsExecutionsForRunOrdered(execution.run_id);
-  const currentIndex=xs.findIndex(x=>String(x.id||'')===String(execution.id||''));
-  if(currentIndex<=0)return null;
-  return xs.slice(0,currentIndex).find(x=>String(x.status||'')!=='completed')||null;
+function wsMarkSelectedExecution(){
+  document.querySelectorAll('[data-ws-execution]').forEach(btn=>{
+    const selected=String(btn.dataset.wsExecution)===String(wsSelectedExecutionId);
+    btn.classList.toggle('ws-stop-selected',selected);
+    btn.setAttribute('aria-pressed',selected?'true':'false');
+  });
+}
+
+async function wsSelectExecution(id){
+  await wsOpenExecution(id);
+  if(String(wsSelectedExecutionId)===String(id)){
+    document.getElementById('wsExecutionPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
+  }
 }
 
 async function wsOpenNextExecutionInRun(runId,{fallbackExecutionId=''}={}){
@@ -36869,23 +36878,19 @@ async function wsOpenNextExecutionInRun(runId,{fallbackExecutionId=''}={}){
 
 async function wsAlignExecutionPanelToTourOrder(){
   if(!wsIsWinterOperative())return;
-
-  const buckets=wsRunBuckets(wsMyRuns());
+  const runs=wsMyRuns();
+  const runIds=new Set(runs.map(r=>String(r.id)));
+  const current=(wsState.executions||[]).find(x=>String(x.id||'')===String(wsSelectedExecutionId||'')&&runIds.has(String(x.run_id)))||null;
+  // A selected stop is never replaced merely because an earlier stop is open.
+  if(current){ await wsOpenExecution(current.id); return; }
+  const buckets=wsRunBuckets(runs);
   const preferredRun=[...buckets.active,...buckets.todayOpen][0]||null;
-  if(!preferredRun)return;
-
-  const current=(wsState.executions||[]).find(x=>String(x.id||'')===String(wsSelectedExecutionId||''))||null;
-  const currentBelongsToPreferred=current&&String(current.run_id||'')===String(preferredRun.id||'');
-  const priorOpen=currentBelongsToPreferred?wsPriorOpenExecution(current):null;
-
-  // Manuelle Auswahl eines späteren Stopps wird respektiert, solange kein
-  // früherer offener Stopp davor liegt. Sonst führt die Tourreihenfolge.
-  if(currentBelongsToPreferred && !priorOpen && String(current.status||'')!=='completed'){
-    return;
-  }
-
-  const next=wsNextOpenExecutionForRun(preferredRun.id);
-  if(next)await wsOpenExecution(next.id);
+  const next=preferredRun?wsNextOpenExecutionForRun(preferredRun.id):null;
+  if(next){await wsOpenExecution(next.id);return;}
+  wsSelectedExecutionId='';
+  wsMarkSelectedExecution();
+  const panel=document.getElementById('wsExecutionPanel');
+  if(panel)panel.innerHTML='<span class="muted">Bitte ein Objekt in der Tour auswählen.</span>';
 }
 
 function wsRenderMyWinterOrders(){
@@ -37066,10 +37071,7 @@ async function wsOpenExecution(id){
     const run=(wsState.runs||[]).find(r=>String(r.id||'')===String(x.run_id||''))||null;
 
     wsSelectedExecutionId=String(id||'');
-    const priorOpen=wsPriorOpenExecution(x);
-    const priorObject=priorOpen
-      ? (db.objects||[]).find(z=>String(z.id)===String(priorOpen.object_id))
-      : null;
+    wsMarkSelectedExecution();
 
     const o=(db.objects||[]).find(z=>String(z.id)===String(x.object_id));
     const panel=document.getElementById('wsExecutionPanel');
@@ -37084,12 +37086,15 @@ async function wsOpenExecution(id){
       dsChecklistLoadContext('winter_execution',id,{force:true}),
       wsLoadClearanceMapForExecution(x.object_id)
     ]);
+    // Rapid taps must not let a slower earlier request replace the new selection.
+    if(String(wsSelectedExecutionId)!==String(id)||!panel)return;
 
     panel.innerHTML=`
       <div class="row space">
         <div>
           <strong>${wsEsc(o?.name||'Objekt')}</strong>
-          <div class="muted">Tourstatus: ${wsEsc(wsStatusLabel(x.status))}</div>
+          <div class="muted">Objektstatus: ${wsEsc(wsStatusLabel(x.status))}</div>
+          <div class="muted">${wsEsc(run?.service_date||'')} · ${wsEsc(run?.tour_name||run?.name||run?.template_name||'Tagestour')}</div>
         </div>
         ${x.status==='planned'&&run?.dispatched_at&&String(run.assigned_user_id||'')===String(currentUserId()||'')
           ?`<button class="primary" onclick="wsStartExecution('${id}')">Einsatz starten</button>`
@@ -37137,16 +37142,6 @@ async function wsOpenExecution(id){
 
         ${opsResourceReadinessHtml(resourceReadiness,{contextType:'winter_execution',contextId:id})}
 
-        ${priorOpen?`<div class="card winter-sequence-warning" style="margin-top:14px">
-          <strong>Vorheriger Tourstopp noch offen</strong>
-          <div class="muted" style="margin-top:5px">
-            Laut Tourreihenfolge ist zuerst ${wsEsc(priorObject?.name||'der vorherige Stopp')} zu bearbeiten.
-          </div>
-          <button type="button" style="margin-top:10px" onclick="wsOpenExecution('${wsEsc(priorOpen.id)}')">
-            Vorherigen Stopp öffnen
-          </button>
-        </div>`:''}
-
         <div class="winter-central-doc-card" style="margin-top:14px">
           <strong>Zentrale Leistungsdokumentation</strong>
           <div class="muted" style="margin-top:5px">
@@ -37157,14 +37152,14 @@ async function wsOpenExecution(id){
           `:linkedId?`
             <div class="muted" style="margin-top:8px">Dokumentation ist verknüpft, aber noch nicht lokal geladen.</div>
           `:''}
-          <button type="button" class="primary" style="margin-top:12px" onclick="${priorOpen&&!linkedId?`wsOpenExecution('${wsEsc(priorOpen.id)}')`:`wsOpenOrCreateDocumentation('${id}')`}">
-            ${priorOpen&&!linkedId?'Zuerst vorherigen Stopp bearbeiten':linkedId?'Leistungsdokumentation öffnen':'Leistungsdokumentation erstellen'}
+          <button type="button" class="primary" style="margin-top:12px" onclick="wsOpenOrCreateDocumentation('${wsEsc(id)}')">
+            ${linkedId?'Leistungsdokumentation öffnen':'Leistungsdokumentation erstellen'}
           </button>
         </div>
       </div>
 
       <div class="muted" style="margin-top:10px">
-        Der Winterdienst-Fachprozess steuert Tour, Wetter, SOP und Objektfolge. Der Leistungsnachweis liegt ausschließlich in der zentralen Dokumentation.
+        Die Tourreihenfolge ist eine Empfehlung. Der Leistungsnachweis wird ausschließlich für das ausgewählte Objekt in der zentralen Dokumentation geführt.
       </div>`;
   }catch(e){
     alert(e.message||e);
@@ -37174,6 +37169,7 @@ async function wsStartExecution(id){
   try{
     const x=wsState.executions.find(e=>String(e.id)===String(id));
     if(!x)throw new Error('Einsatz nicht gefunden.');
+    if(String(x.status)!=='planned')throw new Error('Nur geplante Einsätze können gestartet werden.');
 
     const run=(wsState.runs||[]).find(r=>String(r.id||'')===String(x.run_id||''));
     if(!run)throw new Error('Zugehörige Winterdiensttour nicht gefunden.');
@@ -37212,8 +37208,9 @@ async function wsStartExecution(id){
     });
 
     Object.assign(x,payload);
-    await wsOpenExecution(id);
-    wsRenderRuns();
+    if(wsIsWinterOperative())wsRenderMyWinterOrders();
+    else {wsRenderRuns();wsRenderGroupedRuns();}
+    if(String(wsSelectedExecutionId)===String(id))await wsOpenExecution(id);
   }catch(e){
     alert('Einsatz konnte nicht gestartet werden: '+(e.message||e));
   }
