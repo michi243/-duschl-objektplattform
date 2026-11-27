@@ -12852,7 +12852,7 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.39';
+let APP_VERSION='3.57.40';
 let APP_RELEASE_DATE='27.11.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
@@ -23824,7 +23824,7 @@ function resetDecisionFilters(){
 }
 
 
-async function openFindingReadOnly(id){
+async function openFindingReadOnly(id,viewOnly=false){
   const f=db.findings.find(x=>x.id===id); if(!f)return;
   const o=db.objects.find(x=>x.id===f.objectId);
   const before=[...(f.beforePhotos||[])];
@@ -23857,14 +23857,14 @@ async function openFindingReadOnly(id){
 
   modal(`<div class="row space">
       <div>
-        <h2>Vorgang</h2>
+        <h2>${viewOnly?'Leistungsnachweis':'Vorgang'}</h2>
         <div class="muted">${esc(o?.name||'')} · ${fmt(f.createdAt||f.updatedAt)}</div>
       </div>
       <button onclick="closeModal()">✕</button>
     </div>
     ${residentOriginHtml}
     <div class="card" style="margin-top:12px">
-      <div class="row">${badgeP(f.priority)}<span class="badge">${esc(decisionLabel(f.decisionStatus||'pending'))}</span></div>
+      <div class="row">${viewOnly?`<span class="badge">${esc(f.status||'Offen')}</span>`:''}${badgeP(f.priority)}<span class="badge">${esc(decisionLabel(f.decisionStatus||'pending'))}</span></div>
       <h3 style="margin:10px 0 6px">${esc(f.title||f.description||'Dokumentation')}</h3>
       ${f.area?`<div class="muted">${esc(f.area)}${f.areaDetail?' · '+esc(f.areaDetail):''}</div>`:''}
       ${f.description?`<p><strong>${(f.type||'')==='Leistung'?'Bemerkung / Zustand':'Feststellung'}</strong><br>${esc(f.description)}</p>`:''}
@@ -23876,7 +23876,7 @@ async function openFindingReadOnly(id){
     </div>
     ${residentTimelineHtml}
     <div class="row" style="margin-top:14px">
-      ${f.status!=='Erledigt'&&canUseDecisionsUI()?`<button class="primary" onclick="closeModal();setTimeout(()=>openDecisionModal('${f.id}'),50)">Entscheidung treffen</button>`:''}${f.status!=='Erledigt'&&canRouteFindingUI(f)?`<button onclick="closeModal();setTimeout(()=>openRouteFindingModal('${f.id}'),50)">An Dienstleister vergeben</button>`:''}${canReopenCompletedFindingUI(f)?`<button class="primary" onclick="closeModal();setTimeout(()=>openReopenFindingModal('${f.id}'),50)">Wieder öffnen</button>`:''}
+      ${!viewOnly&&f.status!=='Erledigt'&&canUseDecisionsUI()?`<button class="primary" onclick="closeModal();setTimeout(()=>openDecisionModal('${f.id}'),50)">Entscheidung treffen</button>`:''}${!viewOnly&&f.status!=='Erledigt'&&canRouteFindingUI(f)?`<button onclick="closeModal();setTimeout(()=>openRouteFindingModal('${f.id}'),50)">An Dienstleister vergeben</button>`:''}${!viewOnly&&canReopenCompletedFindingUI(f)?`<button class="primary" onclick="closeModal();setTimeout(()=>openReopenFindingModal('${f.id}'),50)">Wieder öffnen</button>`:''}
       <button onclick="closeModal()">Schließen</button>
     </div>`);
   hydrateDocumentationImages(document.getElementById('modalRoot'));
@@ -37145,6 +37145,28 @@ function wsLinkedDocumentation(x){
   return (db.findings||[]).find(f=>String(f.id||'')===id)||null;
 }
 
+// Read path never calls the ensure/create RPC and never opens the editing form.
+async function wsViewExecutionDocumentation(executionId){
+  const x=wsState.executions.find(e=>String(e.id||'')===String(executionId||''));
+  if(!x)return alert('Winterdienst-Objektstopp nicht gefunden.');
+  try{
+    const findingId=String(x.documentation_finding_id||'');
+    if(!findingId)throw new Error('Kein Leistungsnachweis vorhanden.');
+    await cloudReloadFindings();
+    const linked=(db.findings||[]).find(f=>String(f.id||'')===findingId);
+    if(!linked||String(linked.objectId||'')!==String(x.object_id||'')||
+      !isAccessibleObjectUI(linked.objectId)||!findingVisibleInCurrentTenantUI(linked)||
+      ((isObjectManagerRole()||isExternalContractorRole())&&!currentUserOwnsOperationalObject(linked.objectId))){
+      throw new Error('Leistungsnachweis nicht verfügbar oder keine Leseberechtigung für dieses Objekt.');
+    }
+    winterDocumentationContext=null;
+    await openFindingReadOnly(linked.id,true);
+  }catch(e){
+    console.error('Winterdienst-Leistungsnachweis konnte nicht angezeigt werden',e);
+    alert('Leistungsnachweis konnte nicht angezeigt werden: '+(e.message||e));
+  }
+}
+
 async function wsOpenOrCreateDocumentation(executionId){
   const x=wsState.executions.find(e=>String(e.id||'')===String(executionId||''));
   if(!x)return alert('Winterdienst-Objektstopp nicht gefunden.');
@@ -37153,16 +37175,17 @@ async function wsOpenOrCreateDocumentation(executionId){
   const object=(db.objects||[]).find(o=>String(o.id||'')===String(x.object_id||''))||null;
 
   try{
-    // 2.24.37: Die Dokumentation wird nicht mehr erst beim späteren Speichern
-    // erzeugt. Diese RPC erzeugt/verknüpft sie atomar und ist idempotent.
-    const rows=await cloudRequest('rpc/ensure_winter_execution_documentation_v1',{
-      method:'POST',
-      body:JSON.stringify({
-        p_execution_id:x.id
-      })
-    });
-    const ensured=Array.isArray(rows)?rows[0]:rows;
-    const findingId=String(ensured?.finding_id||x.documentation_finding_id||'');
+    // Existing documentation needs no creation RPC. Reload first so a completed
+    // proof cannot accidentally enter the editor after a stale UI state.
+    let findingId=String(x.documentation_finding_id||'');
+    if(!findingId){
+      const rows=await cloudRequest('rpc/ensure_winter_execution_documentation_v1',{
+        method:'POST',
+        body:JSON.stringify({p_execution_id:x.id})
+      });
+      const ensured=Array.isArray(rows)?rows[0]:rows;
+      findingId=String(ensured?.finding_id||'');
+    }
 
     if(!findingId){
       throw new Error('Die zentrale Leistungsdokumentation konnte nicht erzeugt oder gefunden werden.');
@@ -37187,8 +37210,12 @@ async function wsOpenOrCreateDocumentation(executionId){
       throw new Error('Die angelegte Leistungsdokumentation konnte nicht geladen werden.');
     }
 
+    if(linked.status==='Erledigt'||!canEditFindingUI(linked)){
+      return await wsViewExecutionDocumentation(executionId);
+    }
     openFindingModal(x.object_id,'',findingId,false);
   }catch(e){
+    winterDocumentationContext=null;
     console.error('Winterdienst-Leistungsdokumentation konnte nicht geöffnet werden',e);
     alert('Leistungsdokumentation konnte nicht geöffnet werden: '+(e.message||e));
   }
@@ -37310,7 +37337,7 @@ async function wsOpenExecution(id){
           `:linkedId?`
             <div class="muted" style="margin-top:8px">Dokumentation ist verknüpft, aber noch nicht lokal geladen.</div>
           `:''}
-          <button type="button" class="primary" style="margin-top:12px" onclick="wsOpenOrCreateDocumentation('${wsEsc(id)}')">
+          <button type="button" class="primary" style="margin-top:12px" onclick="${documentationDone?'wsViewExecutionDocumentation':'wsOpenOrCreateDocumentation'}('${wsEsc(id)}')">
             ${documentationDone?'Leistungsnachweis anzeigen':'Leistung dokumentieren'}
           </button>
         </div>

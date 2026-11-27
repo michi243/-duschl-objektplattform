@@ -1,3 +1,8 @@
+## v3.57.40 – 27.11.2026 – Winterdienst-Leistungsnachweis lesend öffnen
+
+- Separater Anzeigeweg für abgeschlossene Nachweise; keine Erzeugungs-RPC oder Bearbeitungsdialoge.
+- Vorher-/Nachherfotos und Status anzeigen; Objekt- und Mandantensicht prüfen, bestehende Schreibrechte unverändert.
+
 ## v3.57.33 – 07.11.2026 – Mobiles Müllmanagement übersichtlich bedienen
 
 - Objekt-Dialog: fixer Kopfbereich mit einer eindeutigen Zurück-Schaltfläche; schwebendes X über Bedienelementen im Müllmanagement ausgeblendet.
