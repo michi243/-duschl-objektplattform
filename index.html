@@ -12851,7 +12851,7 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.35';
+let APP_VERSION='3.57.36';
 let APP_RELEASE_DATE='27.11.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
@@ -16368,6 +16368,9 @@ async function cloudSaveFinding(id,data){
     completed_at:data.status==='Erledigt'?new Date().toISOString():null,
     updated_at:new Date().toISOString()
   };
+  // Bei neuen Winterdienstabschlüssen erst die Fotos speichern, dann den Status setzen.
+  const finalWinterStatus=data.quickWinter&&data.status==='Erledigt'&&db.findings.find(x=>String(x.id)===String(id))?.status!=='Erledigt';
+  if(finalWinterStatus){payload.status='in_progress';payload.completed_at=null;}
   let row;
   const isCloudId=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id||'');
   if(!isCloudId){
@@ -16434,6 +16437,23 @@ async function cloudSaveFinding(id,data){
     throw new Error('Foto konnte nicht zentral gespeichert werden: '+(photoError.message||photoError));
   }
 
+  if(finalWinterStatus){
+    const photos={__beforePhotos:cloudBefore,__afterPhotos:cloudAfter};
+    let completedRow;
+    if((isObjectManagerRole()||isExternalContractorRole())&&!hasOperationalAdminAccess()){
+      const rows=await cloudRequest('rpc/update_operational_finding',{method:'POST',body:JSON.stringify({
+        p_organization_id:currentOrganizationId()||null,p_finding_id:row.id,p_status:'completed',
+        p_completion_type:payload.completion_type,p_completion_note:payload.completion_note,p_activity:payload.activity,
+        p_description:payload.description,p_recommended_action:payload.recommended_action,p_work_required:false
+      })});
+      completedRow=Array.isArray(rows)?rows[0]:rows;
+    }else{
+      const rows=await cloudRequest(`findings?id=eq.${encodeURIComponent(row.id)}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:'completed',completed_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
+      completedRow=rows?.[0];
+    }
+    if(!completedRow||completedRow.status!=='completed')throw new Error('Fotos gespeichert, aber Abschlussstatus nicht bestätigt. Bitte erneut versuchen.');
+    row={...completedRow,...photos};
+  }
   // Decision is a separate normalized table in the Supabase schema.
   // Objektbetreuer dokumentiert operativ; Auftraggeber und Admin/GF dürfen Auftraggeberentscheidungen schreiben.
   if(data.type==='Feststellung' && canUseDecisionsForObject(data.objectId)){
@@ -31534,6 +31554,61 @@ async function deleteInspection(id){
   }
 }
 
+function wsQuickPhotoHtml(which,label){
+  const cap=which==='before'?'Before':'After';
+  return `<div class="card" style="margin-top:12px">
+    <strong>${label} *</strong>
+    <div class="row" style="margin:10px 0;gap:8px;flex-wrap:wrap">
+      <button type="button" class="primary" onclick="document.getElementById('f${cap}Camera').click()">Foto aufnehmen</button>
+      <button type="button" onclick="document.getElementById('f${cap}Photo').click()">Foto auswählen</button>
+    </div>
+    <input type="file" id="f${cap}Camera" accept="image/*" capture="environment" onchange="handlePhotoSelection('${which}',this)" style="display:none">
+    <input type="file" id="f${cap}Photo" accept="image/*" multiple onchange="handlePhotoSelection('${which}',this)" style="display:none">
+    <div class="muted" id="${which}PhotoCount"></div><div id="${which}PhotoPreview" class="photo-grid"></div>
+  </div>`;
+}
+function wsOpenQuickFinding(f,ctx,editId){
+  const action=String(f.activity||'').trim();
+  const labels={control:'Kontrollfahrt',grit:'Streuen',clear:'Räumen',clear_and_grit:'Räumen + Streuen'};
+  const activity=labels[action]||action||ctx.activity||'Winterdienst';
+  const existingDone=f.status==='Erledigt';
+  modal(`<div id="wsQuickFinding">
+    <h2 style="margin-bottom:4px">Winterdienst · Leistungsnachweis</h2>
+    <strong>${esc(ctx.objectName||'Objekt')}</strong>
+    <div class="muted">${esc(ctx.serviceDate||'')} · ${esc(ctx.tourName||'Winterdienst')}</div>
+    <input type="hidden" id="fObject" value="${esc(f.objectId||ctx.objectId)}">
+    <input type="hidden" id="fType" value="Leistung">
+    <input type="hidden" id="fTitle" value="${esc(f.title||('Winterdienst · '+(ctx.serviceDate||'')))}">
+    <input type="hidden" id="fStatus" value="${existingDone?'Erledigt':'In Bearbeitung'}">
+    <input type="hidden" id="fCompletionType" value="Leistung durchgeführt">
+    <input type="hidden" id="fAreaCustom" value="${esc(f.area||'')}">
+    <input type="hidden" id="fAreaDetail" value="${esc(f.areaDetail||'')}">
+    <input type="hidden" id="fServiceNote" value="${esc(f.description||'')}">
+    <div style="margin-top:10px"><label>Leistung</label><select id="fActivity">${[...new Set([activity,'Räumen + Streuen','Streuen','Räumen','Kontrollfahrt'])].map(x=>`<option value="${esc(x)}" ${x===activity?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+    ${wsQuickPhotoHtml('before','1. Vorher')}
+    ${wsQuickPhotoHtml('after','2. Nachher')}
+    <details style="margin-top:12px"><summary>Bemerkung / Abweichung (optional)</summary><textarea id="fCompletionNote" placeholder="Besonderheiten dokumentieren">${esc(f.completionNote||'')}</textarea></details>
+    <div class="muted" style="margin-top:14px">Mit „Erledigt“ bestätigst du die angezeigte Leistung und beide Fotos. Offene Leistungen bleiben offen.</div>
+    <div style="display:grid;gap:8px;margin-top:10px">
+      <button type="button" class="primary" data-ws-quick-save onclick="wsSaveQuickFinding('${esc(editId)}',true)">Erledigt – speichern</button>
+      ${existingDone?'':`<button type="button" data-ws-quick-save onclick="wsSaveQuickFinding('${esc(editId)}',false)">Noch offen – Zwischenstand speichern</button>`}
+    </div>
+  </div>`);
+  initPhotoDraft(f);
+}
+async function wsSaveQuickFinding(id,done){
+  const root=document.getElementById('wsQuickFinding');
+  if(!root||root.dataset.saving==='1')return;
+  if(done&&(!(photoDraft.before||[]).length||!(photoDraft.after||[]).length)){
+    alert('Für den Abschluss bitte mindestens ein Vorher- und ein Nachherfoto aufnehmen.');return;
+  }
+  root.dataset.saving='1';
+  const buttons=root.querySelectorAll('[data-ws-quick-save]');
+  buttons.forEach(b=>b.disabled=true);
+  document.getElementById('fStatus').value=done?'Erledigt':'In Bearbeitung';
+  document.getElementById('fCompletionType').value=done?'Leistung durchgeführt':'';
+  try{await saveFinding(id);}finally{root.dataset.saving='0';buttons.forEach(b=>b.disabled=false);}
+}
 function openFindingModal(prefObj='',prefInsp='',editId='',forceClose=false){
   if(!editId&&!prefObj){
     alert('Bitte zuerst unter „Objekte“ das gewünschte Objekt öffnen und dort „Dokumentation erfassen“ wählen.');
@@ -31575,6 +31650,7 @@ function openFindingModal(prefObj='',prefInsp='',editId='',forceClose=false){
     f.decisionStatus='not_required';
   }
 
+  if(winterCtx&&editId){wsOpenQuickFinding(f,winterCtx,editId);return;}
   if(!f.type)f.type='Feststellung';
   if(editId && f.type==='Feststellung' && typeof f.decisionRequired==='undefined')f.decisionRequired=true;
   const objOpts=db.objects.map(o=>`<option value="${o.id}" ${o.id===f.objectId?'selected':''}>${esc(o.name)}</option>`).join('');
@@ -32117,12 +32193,18 @@ async function saveFinding(id){
   };
   try{
     if(!cloudSession?.access_token)throw new Error('Nicht angemeldet.');
-    if(winterDocumentationContext?.executionId && data.status==='Erledigt'){
+    // Winterdienst: Fotos + ausdrückliche Leistungsbestätigung sind der reguläre Nachweis.
+    // Detaillierte Checklisten bleiben eigenständig und werden nicht automatisch abgehakt.
+    const quickWinter=!!winterDocumentationContext?.executionId&&String(winterDocumentationContext.findingId)===String(id)&&!!document.getElementById('wsQuickFinding');
+    if(quickWinter&&data.status==='Erledigt'&&(!beforePhotos.length||!afterPhotos.length)){
+      alert('Für den Winterdienstabschluss fehlen Vorher- oder Nachherfotos.');return;
+    }
+    if(!quickWinter&&winterDocumentationContext?.executionId&&data.status==='Erledigt'){
       const checklistComplete=await dsChecklistRequireComplete('winter_execution',winterDocumentationContext.executionId,{open:true});
       if(!checklistComplete){cloudSetStatus('Checkliste offen · Abschluss noch nicht möglich','wait');return;}
     }
     cloudSetStatus('Dokumentation und Fotos werden gespeichert …','wait');
-    const row=await cloudSaveFinding(id,data);
+    const row=await cloudSaveFinding(id,{...data,quickWinter});
 
     const internalTaskReturnContext=internalTaskDocumentationContext
       ? {...internalTaskDocumentationContext}
@@ -37138,14 +37220,14 @@ async function wsOpenExecution(id){
 
         ${psRuntimeCardHtml(processStandards,{serviceLabel:'Winterdienst',openJs:`psRuntimeOpenWinter('${wsEsc(id)}','Winterdienst')`})}
 
-        ${dsChecklistCardHtml('winter_execution',id,{title:'Digitale Checklisten'})}
+        <details style="margin-top:12px"><summary>Vertiefte Prüfung · Checklisten (optional)</summary><div class="muted" style="margin:8px 0">Bei Bedarf zusätzlich bearbeiten. Offene Checklisten bleiben als offen dokumentiert und blockieren den normalen Leistungsnachweis nicht.</div><button type="button" onclick="dsChecklistOpen('winter_execution','${wsEsc(id)}')">Checklisten öffnen</button></details>
 
         ${opsResourceReadinessHtml(resourceReadiness,{contextType:'winter_execution',contextId:id})}
 
         <div class="winter-central-doc-card" style="margin-top:14px">
           <strong>Zentrale Leistungsdokumentation</strong>
           <div class="muted" style="margin-top:5px">
-            Vorher-/Nachherbilder, weitere Fotos, Tätigkeit, Bemerkungen und Abschluss werden einmal in der zentralen Objektdokumentation erfasst.
+            Ein Vorher- und ein Nachherfoto aufnehmen, dann die Leistung als erledigt bestätigen. Weitere Bilder und Bemerkungen sind freiwillig.
           </div>
           ${linkedDoc?`
             <div style="margin-top:8px"><strong>${wsEsc(linkedDoc.title||'Winterdienst')}</strong> · ${wsEsc(linkedDoc.status||'Offen')}</div>
@@ -37153,7 +37235,7 @@ async function wsOpenExecution(id){
             <div class="muted" style="margin-top:8px">Dokumentation ist verknüpft, aber noch nicht lokal geladen.</div>
           `:''}
           <button type="button" class="primary" style="margin-top:12px" onclick="wsOpenOrCreateDocumentation('${wsEsc(id)}')">
-            ${linkedId?'Leistungsdokumentation öffnen':'Leistungsdokumentation erstellen'}
+            ${documentationDone?'Leistungsnachweis anzeigen':'Leistung dokumentieren'}
           </button>
         </div>
       </div>
