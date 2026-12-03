@@ -22,7 +22,7 @@ export function mountSalesInquiries({root,supabase,organizationId,onChange=()=>{
      activeEditor='general-contact';editor.hidden=false;editor.replaceChildren(n('h3','Allgemeiner Kontakt-QR-Code'),n('p','Dauerhafter öffentlicher Kontaktlink · ohne Objektbezug. Neue Anfragen erscheinen direkt in dieser Liste.'));
      const canvas=n('canvas','',{'aria-label':'QR-Code zur allgemeinen Kontaktaufnahme'});
      Object.assign(canvas.style,{width:'min(100%, 300px)',height:'auto',display:'block',background:'#fff',margin:'12px auto'});
-     const link=n('a','Öffentliches Formular öffnen',{href:generalContactUrl,target:'_blank',rel:'noopener noreferrer'});
+     const link=n('a','Öffentliches Formular öffnen',{href:generalContactUrl+'?ansicht=plattform'});
      const linkField=n('input','',{type:'text',readonly:'readonly','aria-label':'Öffentlicher Kontaktlink'});linkField.value=generalContactUrl;
      editor.append(link,linkField,button('Link kopieren',async()=>{if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(generalContactUrl);say('Kontaktlink kopiert.');return;}catch{}}linkField.focus();linkField.select();say('Link markiert. Bitte kopieren.');}));
      if(typeof QRCode!=='undefined'&&typeof QRCode.toCanvas==='function'){
