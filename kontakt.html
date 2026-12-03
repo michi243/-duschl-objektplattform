@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Kontakt – Duschl Service</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0a1822;color:#edf4f7;font:16px/1.5 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:24px 18px 48px}header{font-weight:750;letter-spacing:.1em;color:#d9e7ef;border-bottom:1px solid #405461;padding:0 0 16px}h1{font-size:30px;line-height:1.15;margin:25px 0 8px}p{color:#c3d2db}form{background:#102634;border:1px solid #3b505e;border-radius:16px;padding:20px;display:grid;gap:15px}label{display:grid;gap:5px;font-weight:600}input,select,textarea{width:100%;font:inherit;color:#f4f8fa;background:#0c1c27;border:1px solid #647b89;border-radius:8px;padding:11px;min-height:44px}input:focus,select:focus,textarea:focus{outline:2px solid #91c6ff;outline-offset:2px}textarea{min-height:120px;resize:vertical}.pair{display:grid;grid-template-columns:1fr 2fr;gap:10px}.check{display:flex;align-items:flex-start;font-weight:400;font-size:14px;gap:10px}.check input{width:20px;min-height:20px;margin-top:3px;flex-shrink:0}button{background:#e8f2f8;color:#102634;font:inherit;font-weight:750;border:0;border-radius:9px;padding:14px;min-height:48px;cursor:pointer}button:disabled{opacity:.6}a{color:#b4d7ff}.trap{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}#feedback{margin:0;white-space:pre-wrap}footer{margin-top:22px;font-size:14px}.hint{font-size:14px;margin:0} [hidden]{display:none!important}
-</style></head><body><main><header>DUSCHL SERVICE</header><h1>Wie können wir Ihnen helfen?</h1><p>Schildern Sie uns Ihr Anliegen. Wir melden uns bei Ihnen. Sie benötigen kein Benutzerkonto.</p>
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#0a1822;padding:12px 0 16px}.close-contact{flex:0 0 44px;width:44px;height:44px;min-height:44px;display:grid;place-items:center;border:1px solid #647b89;border-radius:10px;color:#edf4f7;background:#102634;text-decoration:none;font:32px/1 system-ui,sans-serif;letter-spacing:0}.close-contact:focus-visible{outline:2px solid #91c6ff;outline-offset:3px}
+</style></head><body><main><header><span>DUSCHL SERVICE</span><a id="close-contact" class="close-contact" href="https://www.duschl-service.de/" aria-label="Kontaktformular schließen" title="Schließen">×</a></header><h1>Wie können wir Ihnen helfen?</h1><p>Schildern Sie uns Ihr Anliegen. Wir melden uns bei Ihnen. Sie benötigen kein Benutzerkonto.</p>
 <form id="contact"><p class="hint">* Pflichtfelder</p>
 <label>Name *<input name="contact_name" required maxlength="120" autocomplete="name"></label>
 <label>E-Mail *<input name="email" required type="email" maxlength="240" autocomplete="email"></label>
@@ -18,5 +19,22 @@
 <section id="success" hidden tabindex="-1"><h2>Vielen Dank für Ihre Anfrage!</h2><p id="reference"></p><p>Ihre Anfrage ist eingegangen. Wir melden uns bei Ihnen.</p></section><footer><a href="https://www.duschl-service.de/">Duschl Service – Website, Impressum und Datenschutz</a></footer>
 </main><script>
 const form=document.getElementById('contact'),feedback=document.getElementById('feedback'),btn=form.querySelector('button');
+const closeContact=document.getElementById('close-contact');
+const fromPlatform=new URLSearchParams(location.search).get('ansicht')==='plattform';
+const platformHome=new URL('./',location.href).href;
+if(fromPlatform)closeContact.href=platformHome;
+const initialForm=JSON.stringify([...new FormData(form)]);
+closeContact.addEventListener('click',e=>{
+ e.preventDefault();
+ if(btn.disabled){feedback.textContent='Ihre Anfrage wird gerade gesendet. Bitte schließen Sie das Formular erst nach der Bestätigung.';return;}
+ if(!form.hidden&&JSON.stringify([...new FormData(form)])!==initialForm&&!window.confirm('Das Formular schließen? Nicht gesendete Eingaben gehen verloren.'))return;
+ if(fromPlatform){
+   const ref=document.referrer;
+   if(ref&&new URL(ref).origin===location.origin&&history.length>1){history.back();return;}
+   location.replace(platformHome);return;
+ }
+ // QR-Aufruf: exit to the company website, including in standalone iOS web apps.
+ location.replace(closeContact.href);
+});
 form.addEventListener('submit',async e=>{e.preventDefault();if(btn.disabled||!form.reportValidity())return;btn.disabled=true;feedback.textContent='Anfrage wird gesendet …';const payload=Object.fromEntries(new FormData(form));payload.privacy_ack=form.elements.privacy_ack.checked;try{const r=await fetch('https://dherkuguwqffwyzaigag.supabase.co/functions/v1/general-contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await r.json();if(!r.ok||!result.ok)throw Error(result.error||'Speichern derzeit nicht möglich.');document.getElementById('reference').textContent='Ihre Referenz: '+result.reference;form.reset();form.hidden=true;const success=document.getElementById('success');success.hidden=false;success.focus();}catch(err){feedback.textContent=err.message||'Verbindung fehlgeschlagen. Bitte erneut versuchen.';}finally{btn.disabled=false;}});
 </script></body></html>
