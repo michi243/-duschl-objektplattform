@@ -13,6 +13,27 @@ export function mountSalesInquiries({root,supabase,organizationId,onChange=()=>{
  const add=n('button','+ Anfrage erfassen',{type:'button'});
  const templateButton=n('button','Mandanten bearbeiten',{type:'button'});
  header.append(templateButton,add);
+ // General contact intake: permanent public link for Duschl Service only.
+ const generalContactUrl='https://michi243.github.io/-duschl-objektplattform/kontakt.html';
+ const generalContactButton=n('button','Kontakt-QR-Code',{type:'button'});
+ if(organizationId==='8260f0ba-cda8-4854-a453-f29904edf76b')header.append(generalContactButton);
+ generalContactButton.addEventListener('click',async()=>{
+   try{
+     activeEditor='general-contact';editor.hidden=false;editor.replaceChildren(n('h3','Allgemeiner Kontakt-QR-Code'),n('p','Dauerhafter öffentlicher Kontaktlink · ohne Objektbezug. Neue Anfragen erscheinen direkt in dieser Liste.'));
+     const canvas=n('canvas','',{'aria-label':'QR-Code zur allgemeinen Kontaktaufnahme'});
+     Object.assign(canvas.style,{width:'min(100%, 300px)',height:'auto',display:'block',background:'#fff',margin:'12px auto'});
+     const link=n('a','Öffentliches Formular öffnen',{href:generalContactUrl,target:'_blank',rel:'noopener noreferrer'});
+     const linkField=n('input','',{type:'text',readonly:'readonly','aria-label':'Öffentlicher Kontaktlink'});linkField.value=generalContactUrl;
+     editor.append(link,linkField,button('Link kopieren',async()=>{if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(generalContactUrl);say('Kontaktlink kopiert.');return;}catch{}}linkField.focus();linkField.select();say('Link markiert. Bitte kopieren.');}));
+     if(typeof QRCode!=='undefined'&&typeof QRCode.toCanvas==='function'){
+       await QRCode.toCanvas(canvas,generalContactUrl,{width:1200,margin:4,errorCorrectionLevel:'M',color:{dark:'#000000',light:'#ffffff'}});
+       if(activeEditor!=='general-contact'||disposed)return;
+       editor.append(canvas,button('QR-Code als PNG speichern',()=>{const a=n('a','',{download:'Duschl-Service-Kontakt-QR.png',href:canvas.toDataURL('image/png')});document.body.append(a);a.click();a.remove();}));
+     }else editor.append(n('p','QR-Bibliothek nicht verfügbar. Bitte Seite neu laden.'));
+     editor.append(button('Schließen',close));editor.scrollIntoView?.({behavior:'smooth',block:'nearest'});
+   }catch(err){say('Kontakt-QR-Code: '+(err.message||err));}
+ });
+
  const summary=n('div');summary.className='muted';
  const bar=n('div');bar.className='sales-toolbar';
  const search=n('input','',{type:'search',placeholder:'Interessent, Leistung oder Adresse suchen','aria-label':'Kundenanfragen durchsuchen'});
@@ -74,7 +95,7 @@ export function mountSalesInquiries({root,supabase,organizationId,onChange=()=>{
      const card=n('article');card.className='sales-card';
      const h=n('h3',((q.company?q.company+' · ':'')+(q.contact_name||'Kontakt offen'))+' – '+(q.service_category||'Leistung offen'));card.append(h);
      const object=q.object_id?(q.object_name||'Bestehendes Objekt'):'Noch ohne Objekt';
-     card.append(n('p',statusName(q.status)+' · '+object+' · '+date(q.created_at)));
+     card.append(n('p',statusName(q.status)+' · '+object+' · '+date(q.created_at)));if(q.public_contact_source==='general_qr')card.append(n('p','Eingang: Allgemeiner Kontakt-QR-Code'));
      card.append(n('p',q.description||'Anliegen noch nicht dokumentiert.'));
      if(q.follow_up_date){const d=n('p',(due(q)?'Wiedervorlage fällig: ':'Wiedervorlage: ')+date(q.follow_up_date));if(due(q))d.className='sales-overdue';card.append(d);}
      if(q.phone||q.email)card.append(n('p',[q.phone,q.email].filter(Boolean).join(' · ')));
