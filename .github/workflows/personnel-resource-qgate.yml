@@ -4,6 +4,7 @@ on:
     paths:
       - 'employee-time.js'
       - 'resource-personnel-link.js'
+      - 'weekly-availability.js'
       - 'private-offers-module.js'
       - 'sales-inquiries-module.js'
       - 'sales-offer-document.js'
@@ -52,6 +53,7 @@ jobs:
       - name: Syntax and scheduling checks
         run: |
           node --check employee-time.js
+          node --check weekly-availability.js
           node --check resource-personnel-link.js
           node --check object-role-overview.js
           node --check workforce-planning.js
@@ -69,7 +71,7 @@ jobs:
           const manifest=JSON.parse(fs.readFileSync('release.json','utf8'));
           assert.match(manifest.version,/^\d+\.\d+\.\d+$/);
           assert.ok(index.includes("let APP_VERSION='"+manifest.version+"'"));
-          assert.match(index,/employee-time\.js\?v=3\.57\.16/);
+          assert.ok(index.includes('./employee-time.js?v='+manifest.version));
           assert.equal(manifest.channel,'development');
           assert.ok(index.includes('Mandantenstammdaten & Corporate Design'));
           assert.ok(index.includes('tenant-masterdata-module.js?v='+manifest.version));

@@ -12852,8 +12852,8 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.40';
-let APP_RELEASE_DATE='27.11.2026';
+let APP_VERSION='3.57.41';
+let APP_RELEASE_DATE='04.12.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
    - Multi-User/Multi-Mandant: User-Identität und Mandantenrolle getrennt.
@@ -41552,7 +41552,7 @@ async function dsIntakeSubmit(){
 }
 </script>
 <script type="module">
-import {mountPrivateOffers} from './private-offers-module.js?v=3.57.34';
+import {mountPrivateOffers} from './private-offers-module.js?v=3.57.41';
 window.dsPrivateOffersMount=()=>{
  const organizationId=currentOrganizationId();
  const root=document.getElementById('privateOffersRoot');
@@ -41587,7 +41587,7 @@ window.dsOpenPersonnelFromMenu=function(){
 };
 </script>
 <script type="module">
-import {mountTenantMasterdata} from './tenant-masterdata-module.js?v=3.57.34';
+import {mountTenantMasterdata} from './tenant-masterdata-module.js?v=3.57.41';
 import {createTenantLogoStorage} from './tenant-logo-storage.js?v=3.57.34';
 window.dsTenantLogoStorageFor=(organizationId)=>createTenantLogoStorage({organizationId,request:async(path,options)=>{
   if(!cloudSession?.access_token)throw Error('Bitte anmelden.');
@@ -41674,6 +41674,6 @@ if('serviceWorker' in navigator){
 }
 </script>
 <script src="./object-role-overview.js?v=3.57.29" defer></script>
-<script src="./employee-time.js?v=3.57.16" defer></script>
+<script src="./employee-time.js?v=3.57.41" defer></script>
 </body>
 </html>

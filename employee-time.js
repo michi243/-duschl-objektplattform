@@ -1,4 +1,4 @@
-/* Duschl Service · QR-Objektportal & Mitarbeiterzeiten · Release manifest v3.57.16
+/* Duschl Service · QR-Objektportal & Mitarbeiterzeiten · Release manifest v3.57.41
  * Vorhandene Bewohner-QR-Codes bleiben gültig (?meldung=...).
  * Employee time: append-only server-stamped records in Supabase.
  * GPS is taken only after a deliberate booking; precise coordinates are discarded by DB trigger.
@@ -1406,9 +1406,9 @@ setInterval(()=>{if(document.visibilityState==='visible'&&el('dsTimeHub')?.class
 try{
  if(!document.querySelector('script[data-ds-personnel-resource]')){
   const integration=document.createElement('script');
-  integration.src='./resource-personnel-link.js?v=3.57.16';
+  integration.src='./resource-personnel-link.js?v=3.57.41';
   integration.defer=true;
-  integration.dataset.dsPersonnelResource='v3.57.16';
+  integration.dataset.dsPersonnelResource='v3.57.41';
   integration.onerror=()=>console.warn('Personal-Ressourcen-Schnittstelle nicht geladen');
   document.head.appendChild(integration);
  }

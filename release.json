@@ -1,10 +1,11 @@
 {
-  "version": "3.57.40",
-  "release_date": "2026-11-27",
+  "version": "3.57.41",
+  "release_date": "2026-12-04",
   "channel": "development",
   "status": "testbetrieb",
   "scope": "Objektplattform einschließlich Personalmanagement und Kundenanfragen",
   "notes": [
+    "Personalverfügbarkeit: Mitarbeitende melden je Wochentag verfügbar, nicht verfügbar oder noch offen. Die Ressourcenplanung zeigt den Status mandantenbezogen ohne Abwesenheitsgründe; genehmigte Urlaube, Abwesenheiten und Sperrzeiten bleiben vorrangig. Explizite Nichtverfügbarkeit blockiert neue zentrale Einsatzzuweisungen; Minijobber werden ohne bestätigte Verfügbarkeit nicht eingeplant. Additive RLS-geschützte Tabelle und Wochenstatus-RPC; SQL-Migration und Q-Gate vor Produktivfreigabe erforderlich.",
     "Winterdienst: abgeschlossene Leistungsnachweise über separaten, rein lesenden Dialog mit Vorher-/Nachherfotos öffnen; keine Erzeugungs-RPC, keine Bearbeitungs- oder Wiederöffnungsaktionen. Bestehende Objekt-/Mandantenberechtigungen und Schreibrechte unverändert.",
     "Objektbetreuer-Dashboard: widersprüchlichen Flexbox-Override der Meldungen-Kachel korrigiert. Gemeinsames Grid für Symbol, Titel/Untertitel, Anzahl und Pfeil; Klicklogik und Statusfarben unverändert.",
     "Winterdienst: automatische lokale Wiederherstellung von Fotoreferenzen und Zwischenstand je Mandant, Nutzer und Einsatz; Pflichtfoto-Upload bricht bei fehlender lokaler Datei ab. Apple-Fotomediathek weiterhin nur per Benutzerfreigabe.",

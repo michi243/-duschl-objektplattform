@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const id=x=>document.getElementById(x);
-const statusLabel={available:'Verfügbar',unavailable:'Gesperrt',not_configured:'Unvollständig'};
+const statusLabel={available:'Verfügbar',unavailable:'Gesperrt',not_configured:'Rückmeldung offen / nicht eingerichtet'};
 let requestSeq=0;
 function monday(value){
  const d=value?new Date(value+'T12:00:00'):new Date();
@@ -51,7 +51,7 @@ async function refresh(){
  if(!week){info.textContent='Ungültige Kalenderwoche.';return;}
  info.textContent='Personalverfügbarkeit wird geladen …';tbody.replaceChildren();
  try{
-  const rows=await cloudRequest('rpc/personnel_week_capacity_status_v1',{
+  const rows=await cloudRequest('rpc/personnel_week_capacity_status_v2',{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({p_org:org,p_monday:week})
   });
@@ -85,7 +85,17 @@ async function refresh(){
   info.textContent='Personalstatus nicht verfügbar: '+(e.message||e)+'. Keine Freigabe aus fehlenden Daten ableiten.';
  }
 }
+function loadAvailabilityModule(){
+ if(document.querySelector('script[data-ds-weekly-availability]'))return;
+ const script=document.createElement('script');
+ script.src='./weekly-availability.js?v=3.57.41';script.defer=true;
+ script.dataset.dsWeeklyAvailability='v3.57.41';
+ script.onerror=()=>console.warn('Wochenverfügbarkeit konnte nicht geladen werden');
+ document.head.appendChild(script);
+}
 function init(){
+ loadAvailabilityModule();
+ window.addEventListener('ds:weekly-availability-saved',()=>void refresh());
  if(typeof window.loadResourcePlanningOverview!=='function')return;
  const previous=window.loadResourcePlanningOverview;
  window.loadResourcePlanningOverview=async function(...args){
