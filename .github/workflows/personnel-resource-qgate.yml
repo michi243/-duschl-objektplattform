@@ -4,6 +4,8 @@ on:
     paths:
       - 'employee-time.js'
       - 'resource-personnel-link.js'
+      - 'weekly-availability.js'
+      - 'weekly-availability.js'
       - 'private-offers-module.js'
       - 'sales-inquiries-module.js'
       - 'sales-offer-document.js'
