@@ -80,6 +80,19 @@ as $function$
         and a.availability_date = p_day
         and a.availability_status = 'unavailable'
     )
+    or (
+      exists (
+        select 1 from public.employee_contract_terms c
+        where c.organization_id = p_org and c.user_id = p_user
+          and c.employment_type = 'minijob' and c.valid_from <= p_day
+          and (c.valid_until is null or c.valid_until >= p_day)
+      )
+      and not exists (
+        select 1 from public.employee_weekly_availability a
+        where a.organization_id = p_org and a.user_id = p_user
+          and a.availability_date = p_day and a.availability_status = 'available'
+      )
+    )
   );
 $function$;
 
@@ -142,6 +155,16 @@ begin
         select 1 from public.employee_weekly_availability a
         where a.organization_id = p_org and a.user_id = s.user_id
           and a.availability_date = d.d and a.availability_status = 'not_reported'
+      ) then 'not_configured'
+      when exists (
+        select 1 from public.employee_contract_terms c
+        where c.organization_id = p_org and c.user_id = s.user_id
+          and c.employment_type = 'minijob' and c.valid_from <= d.d
+          and (c.valid_until is null or c.valid_until >= d.d)
+      ) and not exists (
+        select 1 from public.employee_weekly_availability a
+        where a.organization_id = p_org and a.user_id = s.user_id
+          and a.availability_date = d.d and a.availability_status = 'available'
       ) then 'not_configured'
       when not exists (
         select 1 from public.employee_work_patterns w
@@ -206,6 +229,19 @@ as $function$
       select 1 from public.employee_weekly_availability a
       where a.organization_id = p_org and a.user_id = p_user
         and a.availability_date = p_day and a.availability_status = 'unavailable'
+    )
+    and not (
+      exists (
+        select 1 from public.employee_contract_terms c
+        where c.organization_id = p_org and c.user_id = p_user
+          and c.employment_type = 'minijob' and c.valid_from <= p_day
+          and (c.valid_until is null or c.valid_until >= p_day)
+      )
+      and not exists (
+        select 1 from public.employee_weekly_availability a
+        where a.organization_id = p_org and a.user_id = p_user
+          and a.availability_date = p_day and a.availability_status = 'available'
+      )
     );
 $function$;
 
@@ -290,6 +326,20 @@ begin
       where a.organization_id = new.organization_id and a.user_id = new.user_id
         and a.availability_date = new.assignment_date
         and a.availability_status = 'unavailable'
+    )
+    or (
+      exists (
+        select 1 from public.employee_contract_terms c
+        where c.organization_id = new.organization_id and c.user_id = new.user_id
+          and c.employment_type = 'minijob' and c.valid_from <= new.assignment_date
+          and (c.valid_until is null or c.valid_until >= new.assignment_date)
+      )
+      and not exists (
+        select 1 from public.employee_weekly_availability a
+        where a.organization_id = new.organization_id and a.user_id = new.user_id
+          and a.availability_date = new.assignment_date
+          and a.availability_status = 'available'
+      )
     )
   ) then
     raise exception 'Einsatzzuweisung während dokumentierter Abwesenheit oder Nichtverfügbarkeit nicht erlaubt';
