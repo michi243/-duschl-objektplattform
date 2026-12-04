@@ -116,8 +116,8 @@ test('PWA shell never caches tokens or external Supabase API; export still gated
   assert.match(app,/auth\/v1\/user/);
   assert.match(app,/user\.id!==expectedUser/);
   assert.match(app,/window\.addEventListener\('online'/);
-  assert.equal(manifest.version,'3.57.34');
-  assert.ok(html.includes("let APP_VERSION='3.57.34'"));
+  assert.equal(manifest.version,'3.57.41');
+  assert.ok(html.includes("let APP_VERSION='3.57.41'"));
 });
 test('RPC preserves observation day, guards every write and prevents duplicate events',()=>{
   assert.match(sql,/add column if not exists client_event_id uuid/i);
