@@ -2,7 +2,7 @@
 
 - Mitarbeitende melden je Wochentag **verfügbar**, **nicht verfügbar** oder **noch offen**.
 - Die Ressourcenplanung zeigt den mandantenbezogenen Tagesstatus; Abwesenheitsart und Gesundheitsangaben bleiben verborgen.
-- Genehmigter Urlaub, erfasste Abwesenheiten und Sperrzeiten haben Vorrang. Eine ausdrückliche Nichtverfügbarkeit blockiert zentrale Einsatzzuweisungen.
+- Genehmigter Urlaub, erfasste Abwesenheiten und Sperrzeiten haben Vorrang. Eine ausdrückliche Nichtverfügbarkeit blockiert zentrale Einsatzzuweisungen; bei Minijobs ist eine bestätigte Verfügbarkeit Voraussetzung.
 - Additive SQL-Migration mit RLS, Selbstmeldung und datensparsamem Wochenstatus-RPC; Migration und Mandanten-Q-Gate vor Produktivfreigabe erforderlich.
 
 ## v3.57.40 – 27.11.2026 – Winterdienst-Leistungsnachweis lesend öffnen
