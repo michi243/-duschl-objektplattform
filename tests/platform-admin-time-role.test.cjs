@@ -15,5 +15,5 @@ assert.equal(check(()=>true,()=>false,()=>'employee',{permission:{key:'org:staff
 assert.equal(check(()=>true,()=>false,()=>'employee',perm,()=>'other',()=>'staff'),false,'permission cannot cross tenants');
 assert.match(src,/id="dstPersonalTimeGrid"/);
 assert.match(src,/adminOnly\?\x27none\x27:\x27\x27/);
-assert.match(src,/Release manifest v3\.57\.16/);
+assert.match(src,/Release manifest v3\.57\.41/);
 console.log('Role separation checks passed');
