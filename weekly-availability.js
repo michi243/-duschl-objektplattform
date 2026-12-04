@@ -35,7 +35,7 @@ function mount(){
   '<label>Woche ab Montag <input id="dsAvailWeek" type="date"></label>'+
   '<div id="dsAvailDays" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:12px 0"></div>'+
   '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="dsAvailSave" type="button" style="min-height:44px">Woche speichern</button><span id="dsAvailMessage" class="dst-muted" role="status" aria-live="polite"></span></div>'+
-  '<p class="dst-muted" style="margin-bottom:0">„Noch offen“ ist keine Verfügbarkeitszusage. Eine ausdrückliche Nichtverfügbarkeit verhindert eine Einsatzzuweisung.</p>';
+  '<p class="dst-muted" style="margin-bottom:0">„Noch offen“ ist keine Verfügbarkeitszusage. Bei Minijobs verhindert auch eine fehlende Rückmeldung eine Zuweisung.</p>';
  const head=section.querySelector('h2');
  if(head)head.insertAdjacentElement('afterend',card);else section.prepend(card);
  const input=byId('dsAvailWeek');input.value=defaultWeek();
