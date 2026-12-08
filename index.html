@@ -9617,8 +9617,8 @@ WINTERDIENST RÄUMKARTE
     </div>
 
     <div class="card ws-admin-only" id="wsPlanningCard">
-      <h3>Tageseinsatz</h3>
-      <div class="muted" style="margin-top:4px">Die Tagestour übernimmt die saisonale Planung. Nur bei einer Tagesabweichung muss Personal oder Einsatzart geändert werden.</div>
+      <h3>Sondereinsatz</h3>
+      <div class="muted" style="margin-top:4px">Regelmäßige Touren werden täglich für heute und die nächsten drei Tage automatisch vorbereitet. Nur zusätzliche Einsätze hier manuell anlegen.</div>
       <div class="grid2" style="margin-top:10px">
         <label>Saisonplan<select id="wsRunTemplate" onchange="wsApplySeasonPlanToRunForm()"></select></label>
         <label>Einsatztag<input id="wsRunDate" type="date"/></label>
@@ -9642,7 +9642,7 @@ WINTERDIENST RÄUMKARTE
           </select>
         </label>
       </details>
-      <div class="row" style="margin-top:10px"><button class="primary" type="button" onclick="wsCreateRun()">Tagestour vorbereiten</button></div>
+      <div class="row" style="margin-top:10px"><button class="primary" type="button" onclick="wsCreateRun()">Sondereinsatz vorbereiten</button></div>
       <div class="muted" style="margin-top:6px">Danach wird der Einsatz separat ausgelöst. Erst dann erhält der Mitarbeiter den verbindlichen Ausrückauftrag.</div>
       <div class="card" style="padding:10px;margin-top:10px">
         <strong>Automatische Wetterkommunikation</strong>
@@ -12852,8 +12852,8 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.40';
-let APP_RELEASE_DATE='27.11.2026';
+let APP_VERSION='3.57.41';
+let APP_RELEASE_DATE='08.12.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
    - Multi-User/Multi-Mandant: User-Identität und Mandantenrolle getrennt.
@@ -34655,7 +34655,7 @@ let wsTourDraftObjectIds=[];
 function wsOrg(){const id=currentOrganizationId();if(!id)throw new Error('Kein aktiver Mandant.');return id}
 function wsObjects(){return (db?.objects||[]).filter(o=>o.active!==false)}
 function wsEsc(v){return esc(v??'')}
-function wsToday(){return new Date().toISOString().slice(0,10)}
+function wsToday(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>p.find(x=>x.type===k).value).join('-')}
 function wsUuid(){return crypto.randomUUID()}
 function wsStatusLabel(v){return ({planned:'Geplant',active:'Läuft',completed:'Abgeschlossen',cancelled:'Abgebrochen'})[v]||v||'—'}
 
@@ -36317,7 +36317,8 @@ async function wsCreateRun(){
     if(new Set(fallbackIds).size!==fallbackIds.length)throw new Error('Fallback-Mitarbeiter dürfen nicht doppelt hinterlegt sein.');
     if(!['control','grit','clear','clear_and_grit'].includes(serviceAction))throw new Error('Gültigen Einsatzauftrag auswählen.');
 
-    await cloudRequest('rpc/create_winter_service_run_v1',{
+    if(wsState.runs.some(r=>String(r.tour_template_id)===String(tid)&&String(r.service_date)===String(date)&&!['cancelled','completed'].includes(r.status))&&!confirm('Für dieses Datum ist bereits eine Tour vorbereitet. Wirklich einen zusätzlichen Sondereinsatz anlegen?'))return;
+    const createdId=await cloudRequest('rpc/create_winter_service_run_v1',{
       method:'POST',
       body:JSON.stringify({
         p_organization_id:wsOrg(),
@@ -36329,9 +36330,8 @@ async function wsCreateRun(){
 
     await loadWinterService();
 
-    createdRun=wsState.runs
-      .filter(r=>String(r.tour_template_id)===String(tid) && String(r.service_date)===String(date) && String(r.assigned_user_id||'')===String(assignee))
-      .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0];
+    const exactId=typeof createdId==='string'?createdId:Array.isArray(createdId)?createdId[0]?.create_winter_service_run_v1||createdId[0]:createdId?.create_winter_service_run_v1;
+    createdRun=wsState.runs.find(r=>String(r.id)===String(exactId));
 
     if(!createdRun)throw new Error('Die erzeugte Tagestour konnte nach dem Speichern nicht eindeutig geladen werden.');
 
@@ -36470,7 +36470,8 @@ async function wsDispatchWinterRun(runId){
 
 function wsRenderRuns(){
   const el=document.getElementById('wsRunList');if(!el)return;
-  el.innerHTML=wsState.runs.length?wsState.runs.slice(0,10).map(r=>{
+  const open=wsState.runs.filter(r=>!['completed','cancelled'].includes(wsRunStatus(r))).sort((a,b)=>String(a.service_date).localeCompare(String(b.service_date)));
+  el.innerHTML=open.length?open.slice(0,10).map(r=>{
     const t=wsState.templates.find(x=>x.id===r.tour_template_id);
     const ex=wsState.executions.filter(x=>x.run_id===r.id).sort((a,b)=>a.sort_order-b.sort_order);
     const au=(wsState.tenantUsers||[]).find(u=>String(u.user_id)===String(r.assigned_user_id||''));
@@ -36480,7 +36481,7 @@ function wsRenderRuns(){
       <div class="row space" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
         <div>
           <strong>${wsEsc(r.service_date)} · ${wsEsc(t?.name||'Tour')}</strong>
-          <div class="muted">${wsEsc(wsStatusLabel(r.status))} · ${ex.length} Objekte · Ausgeführt von: ${wsEsc(assigneeName)}</div>
+          <div class="muted">${wsEsc(wsRunDisplayLabel(r))} · ${ex.length} Objekte · Ausgeführt von: ${wsEsc(assigneeName)}</div>
           ${fallbackNames.length?`<div class="muted" style="margin-top:3px">Fallback: ${fallbackNames.map(wsEsc).join(' · ')}</div>`:''}
         </div>
         ${r.dispatched_at?`<span class="badge">Ausgelöst · ${wsEsc(wsWinterDispatchLabel(r))}</span>`:''}
@@ -36653,13 +36654,15 @@ function wsWinterAssignmentNoteForExecution(x){
 function wsRunStatus(r){
   const xs=wsState.executions.filter(x=>String(x.run_id)===String(r.id));
   const persisted=String(r?.status||'').toLowerCase();
+  if(persisted==='cancelled')return 'cancelled';
   if(xs.length && xs.every(x=>String(x.status)==='completed'))return 'completed';
   if(xs.some(x=>['active','completed'].includes(String(x.status))))return 'active';
   if(persisted==='completed')return 'completed';
   if(persisted==='active'||persisted==='in_progress')return 'active';
   return 'planned';
 }
-function wsRunStatusLabel(s){ return s==='active'?'Läuft':s==='completed'?'Abgeschlossen':'Geplant'; }
+function wsRunStatusLabel(s){ return s==='active'?'Läuft':s==='completed'?'Abgeschlossen':s==='cancelled'?'Abgebrochen':'Geplant'; }
+function wsRunDisplayLabel(r){return r.archived_at?'Nicht ausgelöst – abgelaufen':(!['completed','cancelled'].includes(wsRunStatus(r))&&r.dispatched_at&&String(r.service_date)<wsToday())?'Überfällig – ausgelöst':wsRunStatusLabel(wsRunStatus(r));}
 function wsRunFallbackIds(run){
   const raw=run?.fallback_user_ids;
   if(Array.isArray(raw))return raw.map(String).filter(Boolean);
@@ -36803,7 +36806,7 @@ function wsRunCard(r){
   const fallbackNames=wsRunFallbackNames(r);
 
   const status=wsRunStatus(r);
-  const title=r.tour_name||r.name||r.template_name||'Tagestour';
+  const title=r.tour_name||r.name||r.template_name||wsState.templates.find(t=>String(t.id)===String(r.tour_template_id))?.name||'Tagestour';
   const completed=xs.filter(x=>String(x.status)==='completed').length;
   const nextOpen=xs.find(x=>String(x.status||'planned')==='planned')||null;
   const nextOpenName=nextOpen?objName(nextOpen.object_id):'';
@@ -36836,7 +36839,7 @@ function wsRunCard(r){
         ${nextOpenName?`<div class="muted" style="margin-top:3px"><strong>Empfohlener nächster Stopp:</strong> ${wsEsc(nextOpenName)}</div>`:''}
       </div>
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
-        <span class="badge">${wsEsc(wsRunStatusLabel(status))}</span>
+        <span class="badge">${wsEsc(wsRunDisplayLabel(r))}</span>
         ${r.dispatched_at?`<span class="badge">Ausgelöst · ${wsEsc(wsWinterDispatchLabel(r))}</span>`:''}
         ${wsCanManageWinterRunAssignment()&&!['completed','cancelled'].includes(String(r.status||'').toLowerCase())&&!r.dispatched_at
           ?`<button type="button" class="primary" onclick="wsDispatchWinterRun('${wsEsc(r.id)}')">Einsatz auslösen</button>`
@@ -36854,12 +36857,12 @@ function wsRenderGroupedRuns(){
   const host=document.getElementById('wsRunsList');
   if(!host)return;
   const today=wsToday();
-  const futureLimit=new Date(today+'T00:00:00'); futureLimit.setDate(futureLimit.getDate()+14);
+  const futureLimit=new Date(today+'T00:00:00Z'); futureLimit.setUTCDate(futureLimit.getUTCDate()+3);
   const limit=futureLimit.toISOString().slice(0,10);
   const runs=[...wsState.runs].sort((a,b)=>String(a.service_date||'').localeCompare(String(b.service_date||'')));
-  const current=runs.filter(r=>wsRunStatus(r)==='active' || String(r.service_date)===today);
+  const current=runs.filter(r=>!['completed','cancelled'].includes(wsRunStatus(r)) && (String(r.service_date)===today || String(r.service_date)<today));
   const planned=runs.filter(r=>wsRunStatus(r)==='planned' && String(r.service_date)>today && String(r.service_date)<=limit);
-  const history=runs.filter(r=>wsRunStatus(r)==='completed' || String(r.service_date)<today);
+  const history=runs.filter(r=>['completed','cancelled'].includes(wsRunStatus(r)));
   const later=runs.filter(r=>wsRunStatus(r)==='planned' && String(r.service_date)>limit);
 
   host.innerHTML=`
@@ -36868,8 +36871,8 @@ function wsRenderGroupedRuns(){
       ${current.map(wsRunCard).join('')||'<div class="muted">Keine aktuellen Einsätze.</div>'}
     </section>
     <section style="margin-top:22px">
-      <h3>Geplante Einsätze · nächste 14 Tage</h3>
-      ${planned.map(wsRunCard).join('')||'<div class="muted">Keine geplanten Einsätze in den nächsten 14 Tagen.</div>'}
+      <h3>Geplante Einsätze · nächste 3 Tage</h3>
+      ${planned.map(wsRunCard).join('')||'<div class="muted">Keine geplanten Einsätze in den nächsten 3 Tagen.</div>'}
       ${later.length?`<details style="margin-top:12px"><summary>Weitere geplante Einsätze (${later.length})</summary>${later.map(wsRunCard).join('')}</details>`:''}
     </section>
     <details style="margin-top:22px">
@@ -36886,7 +36889,7 @@ function wsFilterHistory(){
   const season=(document.getElementById('wsHistSeason')?.value||'').toLowerCase().trim();
   const tour=(document.getElementById('wsHistTour')?.value||'').toLowerCase().trim();
   const emp=(document.getElementById('wsHistEmployee')?.value||'').toLowerCase().trim();
-  const hist=wsState.runs.filter(r=>wsRunStatus(r)==='completed' || String(r.service_date)<wsToday()).filter(r=>{
+  const hist=wsState.runs.filter(r=>['completed','cancelled'].includes(wsRunStatus(r))).filter(r=>{
     const d=String(r.service_date||'');
     const y=Number(d.slice(0,4)||0), m=Number(d.slice(5,7)||0);
     const seasonText=m>=7?`${y}/${String(y+1).slice(-2)}`:`${y-1}/${String(y).slice(-2)}`;
@@ -36961,7 +36964,7 @@ function wsRunBuckets(runs){
     const status=wsRunStatus(r);
     const date=String(r.service_date||'');
 
-    if(status==='completed'){
+    if(['completed','cancelled'].includes(status)){
       archive.push(r);
       continue;
     }
@@ -37254,6 +37257,7 @@ async function wsOpenExecution(id){
     const x=wsState.executions.find(e=>String(e.id)===String(id));
     if(!x)throw new Error('Einsatz nicht gefunden.');
     const run=(wsState.runs||[]).find(r=>String(r.id||'')===String(x.run_id||''))||null;
+    if(run?.archived_at){wsSelectedExecutionId=String(id||'');wsMarkSelectedExecution();const panel=document.getElementById('wsExecutionPanel');if(panel)panel.innerHTML='<strong>Nicht ausgelöst – abgelaufen</strong><div class="muted">Dieser vorbereitete Einsatz wurde automatisch archiviert. Es wurde kein Ausrückauftrag erteilt.</div>';return;}
 
     wsSelectedExecutionId=String(id||'');
     wsMarkSelectedExecution();
