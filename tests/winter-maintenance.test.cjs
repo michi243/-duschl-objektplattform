@@ -35,3 +35,14 @@ test('winter quick completion works with zero photos and keeps explicit confirma
  assert.ok(html.includes('Fotos hinzufügen (optional)'));
  assert.ok(html.includes("if(finalWinterStatus)"));
 });
+
+test('object history includes completed winter proof even without photos and excludes other objects and open runs',()=>{
+ const code=html.slice(html.indexOf('function objectWinterCompletedProofs(objectId){'),html.indexOf('function findingCard(f){'));
+ const f={id:'a',objectId:'own',winterExecutionId:'stop',status:'Erledigt',activity:'Räumen + Streuen',completedAt:'2026-12-08T06:00:00Z',beforePhotos:[],afterPhotos:[]};
+ const c={db:{findings:[f,{...f,id:'b',objectId:'foreign'},{...f,id:'c',status:'Offen'},{...f,id:'d',winterExecutionId:''},{...f,id:'e',visible:false}]},isAccessibleObjectUI:id=>id==='own',findingVisibleInCurrentTenantUI:f=>f.visible!==false,esc:x=>String(x),fmt:x=>String(x),findingActivityLabel:x=>x,customerPhotoHtml:()=>''};
+ vm.createContext(c);vm.runInContext(code,c);
+ const proofs=c.objectWinterCompletedProofs('own');
+ assert.equal(proofs.length,1);assert.equal(proofs[0].id,'a');assert.equal(c.objectWinterCompletedProofs('foreign').length,0);
+ const card=c.objectWinterProofCard(proofs[0]);assert.match(card,/Winterdienst durchgeführt/);assert.match(card,/Bestätigt am/);assert.match(card,/Leistungsnachweis anzeigen/);assert.match(card,/openFindingReadOnly\('a',true\)/);
+ assert.ok(html.includes('source_resident_report_id,winter_execution_id,completed_at'));
+});

@@ -8386,6 +8386,7 @@ Ihr Name und Ihre freiwillig angegebene E-Mail-Adresse werden mit der bereits be
 <div class="card" id="customerObjectContext" style="display:none;margin-bottom:14px">
 <div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">Aktuelles Objekt</div>
 <div id="customerObjectContextName" style="font-size:20px;font-weight:800;margin-top:4px">—</div>
+<button type="button" id="customerWinterProofButton" style="margin-top:8px" hidden onclick="openObjectWinterHistory(customerCurrentObjectId)">Winterdienst-Nachweise</button>
 <div class="muted" id="customerObjectContextAddress" style="margin-top:3px"></div>
 <div id="customerObjectContextSelectWrap" style="margin-top:12px">
 <label for="customerObjectSelect">Objekt auswählen</label>
@@ -12852,7 +12853,7 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.42';
+let APP_VERSION='3.57.43';
 let APP_RELEASE_DATE='08.12.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
@@ -15986,6 +15987,8 @@ function cloudFindingToLocal(f,decision){
     objectId:f.object_id,
     inspectionId:f.inspection_id||'',
     sourceResidentReportId:f.source_resident_report_id||'',
+    winterExecutionId:f.winter_execution_id||'',
+    completedAt:f.completed_at||null,
     type:cloudFindingTypeToLocal(f.type),
     areaId:f.area_id||'',
     area:f.area||'',
@@ -16297,7 +16300,7 @@ function findingCreatorMetaHtml(f){
 
 async function cloudReloadFindings(){
   if(!cloudSession?.access_token)return;
-  const rowsRaw=await cloudRequest('findings?select=id,object_id,inspection_id,source_resident_report_id,type,area_id,area,area_detail,title,category,priority,description,recommended_action,activity,status,completion_type,completion_note,work_required,created_by,creator_name_snapshot,creator_organization_id_snapshot,creator_organization_name_snapshot,created_at,updated_at&order=created_at.desc');
+  const rowsRaw=await cloudRequest('findings?select=id,object_id,inspection_id,source_resident_report_id,winter_execution_id,completed_at,type,area_id,area,area_detail,title,category,priority,description,recommended_action,activity,status,completion_type,completion_note,work_required,created_by,creator_name_snapshot,creator_organization_id_snapshot,creator_organization_name_snapshot,created_at,updated_at&order=created_at.desc');
   const accessibleObjectIds=new Set((db.objects||[]).map(o=>o.id));
   let rows=(rowsRaw||[]).filter(f=>accessibleObjectIds.has(f.object_id));
 
@@ -23870,7 +23873,8 @@ async function openFindingReadOnly(id,viewOnly=false){
       ${f.description?`<p><strong>${(f.type||'')==='Leistung'?'Bemerkung / Zustand':'Feststellung'}</strong><br>${esc(f.description)}</p>`:''}
       ${f.action?`<p><strong>Empfehlung</strong><br>${esc(f.action)}</p>`:''}
       ${decisionMetaHtml(f)}
-      ${f.activity?`<p><strong>Durchgeführte Tätigkeit</strong><br>${esc(f.activity)}</p>`:''}
+      ${winterProofCompletionHtml(f)}
+      ${f.activity?`<p><strong>Durchgeführte Tätigkeit</strong><br>${esc(findingActivityLabel(f.activity))}</p>`:''}
       ${f.status==='Erledigt'&&f.completionType?`<p><strong>Abschluss</strong><br>${esc(f.completionType)}${f.completionNote?' – '+esc(f.completionNote):''}</p>`:''}
       ${before.length?`<div style="margin-top:12px"><strong>${residentReportIdForFinding(f)?'Dienstleister · Zustand bei Arbeitsbeginn':'Vorher / Zustand'}</strong><div class="photo-grid" style="margin-top:8px">${before.map((p,i)=>mediaImg(p,`Ausgangszustand ${i+1}`,'thumb')).join('')}</div></div>`:''}${after.length?`<div style="margin-top:12px"><strong>${residentReportIdForFinding(f)?'Dienstleister · nach Ausführung':'Nachher / Abschluss'}</strong><div class="photo-grid" style="margin-top:8px">${after.map((p,i)=>mediaImg(p,`Nachher ${i+1}`,'thumb')).join('')}</div></div>`:''}
     </div>
@@ -28648,6 +28652,7 @@ function renderObjects(){
     try{
       const meta=objectMeta.get(String(o.id))||{open:0,urgent:0,documentationCount:0,state:'stable'};
       const externalInProgressCount=externalMonitoringOrdersForObject(o.id).length+pendingAtOwnerForObject(o.id).length;
+      const winterProofs=objectWinterCompletedProofs(o.id);
 
       let collaborationHtml='';
       if(!o.externalManaged){
@@ -28666,6 +28671,7 @@ function renderObjects(){
           <div class="ds-object-list-main">
             <div class="ds-object-list-name">${esc(o.name||'Objekt')}</div>
             <div class="ds-object-list-address">${esc(address)}</div>
+            ${winterProofs[0]?`<div class="muted" style="margin-top:4px">Letzter bestätigter Winterdienst: ${esc(fmt(winterProofs[0].completedAt||winterProofs[0].createdAt))}</div>`:''}
             <div class="ds-object-list-meta">
               <span class="ds-object-mini-badge">${esc(objectTypeLabel(o.objectType))}</span>
               ${String(o.customerType||'')?`<span class="ds-object-mini-badge">${esc(customerLabel)}</span>`:''}
@@ -28715,6 +28721,7 @@ function renderObjects(){
               <button type="button" onclick="dsTimeOpenObjectFile('${esc(o.id)}')">Digitale Objektakte</button>
               ${meta.open?`<button onclick="openObjectOpenFindings('${esc(o.id)}')">Offene Punkte (${meta.open})</button>`:''}
               ${meta.documentationCount?`<button onclick="openObjectDocumentation('${esc(o.id)}')">Dokumentationen (${meta.documentationCount})</button>`:''}
+              <button type="button" onclick="openObjectWinterHistory('${esc(o.id)}')">Winterdienst-Nachweise (${winterProofs.length})</button>
               ${!o.externalManaged&&!isCustomerRole()?`<button onclick="openObjectQrCode('${esc(o.id)}')">QR-Code</button>`:''}
               ${(hasOperationalAdminAccess()||isObjectManagerRole()||isPropertyManagerRole())?`<button type="button" class="hidden" hidden data-ds-waste-object="${esc(o.id)}" onclick="dsOpenWasteForObject('${esc(o.id)}')">Müllmanagement</button>`:''}
               ${!o.externalManaged&&canManageObjectsUI()?`<button onclick="openObjectAreasModal('${esc(o.id)}')">Einheiten &amp; Bereiche</button><button onclick="openObjectServicesModal('${esc(o.id)}')">Leistungen &amp; Standards</button><button onclick="openObjectModal('${esc(o.id)}')">Objekt bearbeiten</button>`:''}
@@ -28849,6 +28856,37 @@ function findingActivityLabel(value){
   return labels[key]||String(value||'').trim();
 }
 
+function objectWinterCompletedProofs(objectId){
+  if(!isAccessibleObjectUI(objectId))return [];
+  return (db.findings||[]).filter(f=>String(f.objectId)===String(objectId)&&!!f.winterExecutionId&&f.status==='Erledigt'&&findingVisibleInCurrentTenantUI(f))
+    .sort((a,b)=>(Date.parse(b.completedAt)||b.createdAt||0)-(Date.parse(a.completedAt)||a.createdAt||0));
+}
+function winterProofCompletionHtml(f){
+  if(!f?.winterExecutionId||f.status!=='Erledigt')return '';
+  return `<div style="margin-top:8px"><strong>Winterdienst durchgeführt</strong>${f.completedAt?`<div class="muted">Bestätigt am ${esc(fmt(f.completedAt))}</div>`:''}</div>`;
+}
+function objectWinterProofCard(f){
+  return `<div class="card" style="margin-top:10px">
+    <strong>${esc(f.title||'Winterdienst')}</strong>
+    ${winterProofCompletionHtml(f)}
+    <div style="margin-top:5px">${esc(findingActivityLabel(f.activity)||'Winterdienst')}</div>
+    ${f.completionNote?`<div class="muted">${esc(f.completionNote)}</div>`:''}
+    ${customerPhotoHtml(f)}
+    <div style="margin-top:8px"><button type="button" onclick="openFindingReadOnly('${esc(f.id)}',true)">Leistungsnachweis anzeigen</button></div>
+  </div>`;
+}
+async function openObjectWinterHistory(objectId){
+  if(!isAccessibleObjectUI(objectId))return alert('Kein Zugriff auf dieses Objekt.');
+  try{await cloudReloadFindings();}catch(e){return alert('Winterdienst-Historie konnte nicht aktualisiert werden: '+(e.message||e));}
+  if(!isAccessibleObjectUI(objectId))return;
+  const object=db.objects.find(o=>String(o.id)===String(objectId));
+  const rows=objectWinterCompletedProofs(objectId);
+  modal(`<div class="row space"><div><h2>Winterdienst · Leistungsnachweise</h2><div class="muted">${esc(object?.name||'Objekt')} · ${rows.length} bestätigte Einsätze</div></div><button type="button" onclick="closeModal()">✕</button></div>
+    <p class="muted">Bestätigte Leistungen für dieses Objekt. Fotos sind freiwillig und werden nur angezeigt, wenn vorhanden.</p>
+    ${rows.map(objectWinterProofCard).join('')||'<div class="empty">Noch keine abgeschlossenen Winterdiensteinsätze dokumentiert.</div>'}
+    <div style="margin-top:12px"><button type="button" onclick="closeModal()">Schließen</button></div>`);
+  hydrateMediaImages(document.getElementById('modalRoot'));
+}
 function findingCard(f){
   const type=f.type||'Feststellung';
   const before=f.beforePhoto||f.photo||'', after=f.afterPhoto||'';
@@ -28891,6 +28929,7 @@ function findingCard(f){
     ${compactProcess}
     ${f.description?`<p>${esc(f.description)}</p>`:''}
     ${(before||after)?`<div class="row" style="margin-top:10px">${before?`<div><small class="muted">${residentReportIdForFinding(f)?'Dienstleister · Arbeitsbeginn':'Vorher'}</small><br>${mediaImg(before,'Ausgangszustand','thumb')}</div>`:''}${after?`<div><small class="muted">${residentReportIdForFinding(f)?'Dienstleister · nach Ausführung':'Nachher'}</small><br>${mediaImg(after,'Nachher','thumb')}</div>`:''}</div>`:''}
+    ${winterProofCompletionHtml(f)}
     ${type==='Leistung'&&f.activity?`<p><b>Durchgeführt:</b> ${esc(findingActivityLabel(f.activity))}</p>`:''}
     ${type==='Feststellung'&&f.action?`<p><b>Empfehlung:</b> ${esc(f.action)}</p>`:''}
     ${f.status==='Erledigt'&&f.completionType?`<p><b>Abschluss:</b> ${esc(f.completionType)}${f.completionNote?' – '+esc(f.completionNote):''}</p>`:''}
@@ -28931,6 +28970,7 @@ function renderCustomerObjectContext(){
   const zipcity=[o?.postalCode,o?.city].filter(Boolean).join(' ');
   const addr=[o?.street,zipcity].filter(Boolean).join(' · ');
   document.getElementById('customerObjectContextAddress').textContent=addr||'';
+  const winterButton=document.getElementById('customerWinterProofButton');if(winterButton){winterButton.hidden=!o;winterButton.textContent=o?'Winterdienst-Nachweise ('+objectWinterCompletedProofs(o.id).length+')':'Winterdienst-Nachweise';}
 }
 
 function setCustomerObjectContext(id){
@@ -29529,6 +29569,7 @@ function customerDocCard(f){
     <h3>${esc(f.title||type)}</h3>
     ${f.area?`<div class="muted">${esc(f.area)}${f.areaDetail?' · '+esc(f.areaDetail):''}</div>`:''}
     ${f.description?`<p>${esc(f.description)}</p>`:''}
+    ${winterProofCompletionHtml(f)}
     ${type==='Leistung'&&f.activity?`<p><b>Durchgeführte Leistung:</b> ${esc(findingActivityLabel(f.activity))}</p>`:''}
     ${type==='Feststellung'&&f.action?`<p><b><span data-process-field="recommended">Empfohlene Maßnahme / nächster Schritt</span>:</b> ${esc(f.action)}</p>`:''}
     ${type==='Feststellung'?`<p><b>Entscheidung:</b> ${esc(decisionLabel(decision))}</p>`:''}
@@ -41553,7 +41594,7 @@ async function dsIntakeSubmit(){
 }
 </script>
 <script type="module">
-import {mountPrivateOffers} from './private-offers-module.js?v=3.57.42';
+import {mountPrivateOffers} from './private-offers-module.js?v=3.57.43';
 window.dsPrivateOffersMount=()=>{
  const organizationId=currentOrganizationId();
  const root=document.getElementById('privateOffersRoot');
@@ -41588,7 +41629,7 @@ window.dsOpenPersonnelFromMenu=function(){
 };
 </script>
 <script type="module">
-import {mountTenantMasterdata} from './tenant-masterdata-module.js?v=3.57.42';
+import {mountTenantMasterdata} from './tenant-masterdata-module.js?v=3.57.43';
 import {createTenantLogoStorage} from './tenant-logo-storage.js?v=3.57.34';
 window.dsTenantLogoStorageFor=(organizationId)=>createTenantLogoStorage({organizationId,request:async(path,options)=>{
   if(!cloudSession?.access_token)throw Error('Bitte anmelden.');
@@ -41609,7 +41650,7 @@ window.dsEditTenantMasterdata=()=>{
 };
 </script>
 <script type="module">
-import {mountWasteMonitoring} from './waste-monitoring.js?v=3.57.42';
+import {mountWasteMonitoring} from './waste-monitoring.js?v=3.57.43';
 window.dsWasteMountObject=objectId=>{
   const organizationId=currentOrganizationId();
   const root=document.getElementById('dsWasteObjectRoot');

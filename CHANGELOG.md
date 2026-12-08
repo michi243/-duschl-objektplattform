@@ -1,3 +1,7 @@
+# 3.57.43 – 08.12.2026
+
+- Winterdienst: objektbezogene Historie bestätigter Leistungsnachweise, unabhängig von Fotos. Zugriff über Objekt und Auftraggeber-Objektauswahl, unveränderte Objekt-RLS.
+
 # 3.57.42 – 08.12.2026
 
 - Winterdienst: Abschluss ohne Fotos möglich; optionale Fotodokumentation standardmäßig eingeklappt, vorhandene Entwürfe bleiben sichtbar. Ausgewählte Fotos werden weiterhin vor dem Abschluss gespeichert.
