@@ -46,3 +46,23 @@ test('object history includes completed winter proof even without photos and exc
  const card=c.objectWinterProofCard(proofs[0]);assert.match(card,/Winterdienst durchgeführt/);assert.match(card,/Bestätigt am/);assert.match(card,/Leistungsnachweis anzeigen/);assert.match(card,/openFindingReadOnly\('a',true\)/);
  assert.ok(html.includes('source_resident_report_id,winter_execution_id,completed_at'));
 });
+
+test('dispatch fetches the exact tenant-scoped run even when local dashboard state lacks it',async()=>{
+ const code=html.slice(html.indexOf('async function wsFetchRunForAction(runId){'),html.indexOf('function wsRenderRuns(){'));
+ const id='5443ca10-ebf0-4696-bd9c-d4490ab7a5b8';const run={id,organization_id:'tenant',assigned_user_id:'staff',status:'planned',dispatched_at:null};
+ const requests=[],alerts=[];let confirmed=0;
+ const c={wsOrg:()=> 'tenant',wsState:{runs:[]},wsCanManageWinterRunAssignment:()=>true,cloudRequest:async (path,options)=>{requests.push([path,options]);return path.startsWith('rpc/')?[{delivery_created:true,dispatched_at:'2026-12-08T19:00:00Z'}]:[run]},wsWinterUserLabel:()=> 'Test',wsWinterUserEmail:()=>'',wsWinterRunDeepLink:()=>'',confirm:()=>{confirmed++;return true},showTourEmailConfirmation:()=>{},loadWinterService:async()=>{},currentUserId:()=> 'admin',alert:x=>alerts.push(x),console};
+ vm.createContext(c);vm.runInContext(code,c);await c.wsDispatchWinterRun(id);
+ assert.equal(confirmed,1);assert.match(requests[0][0],/organization_id=eq.tenant/);assert.match(requests[0][0],new RegExp(id));
+ assert.equal(requests[1][0],'rpc/dispatch_winter_service_run_v1');assert.equal(JSON.parse(requests[1][1].body).p_run_id,id);
+ assert.match(alerts[0],/Winterdiensteinsatz ausgelöst/);
+ const foreign={...run,organization_id:'other'};c.cloudRequest=async()=>[foreign];await assert.rejects(c.wsFetchRunForAction(id),/keine Berechtigung/);
+ const dashboard=html.slice(html.indexOf('async function loadDashboardWinterSummary(){'),html.indexOf('function objectManagerUnifiedTours('));
+ assert.doesNotMatch(dashboard,/wsState\s*=\s*\{/);
+});
+test('unreleased draft is not an active tour',()=>{
+ const code=html.slice(html.indexOf('function wsRunStatus(r){'),html.indexOf('function wsRunFallbackIds(run){'));
+ const c={wsState:{executions:[{run_id:'r',status:'active'}]}};vm.createContext(c);vm.runInContext(code,c);
+ assert.equal(c.wsRunStatus({id:'r',status:'planned',dispatched_at:null}),'planned');
+ assert.equal(c.wsRunStatus({id:'r',status:'planned',dispatched_at:'2026-12-08'}),'active');
+});

@@ -1,3 +1,7 @@
+# 3.57.44 – 08.12.2026
+
+- Winterdienst: Dashboard- und Dispositionsdaten getrennt, frischer mandantenbezogener Tourabruf beim Auslösen und Umbesetzen, Doppel-Klick-Sperre. Unausgelöste Touren bleiben in der Anzeige geplant.
+
 # 3.57.43 – 08.12.2026
 
 - Winterdienst: objektbezogene Historie bestätigter Leistungsnachweise, unabhängig von Fotos. Zugriff über Objekt und Auftraggeber-Objektauswahl, unveränderte Objekt-RLS.

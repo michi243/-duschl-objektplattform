@@ -1,10 +1,11 @@
 {
-  "version": "3.57.43",
+  "version": "3.57.44",
   "release_date": "2026-12-08",
   "channel": "development",
   "status": "testbetrieb",
   "scope": "Objektplattform einschließlich Personalmanagement und Kundenanfragen",
   "notes": [
+    "Winterdienst: Dashboard-Teilbestand überschreibt die Disposition nicht mehr. Auslösen und Vertretung laden die konkrete Tour mit ID und Mandant serverseitig nach; keine versehentliche Auslösung bei Doppelklick. Unausgelöste Touren bleiben geplant und können nicht vorab dokumentiert werden.",
     "Winterdienst: objektbezogene, nur lesbare Historie bestätigter Leistungen einschließlich Abschlusszeit und optionaler Fotos, auch für zugewiesene Auftraggeber. Vorhandene Objekt-RLS unverändert.",
     "Winterdienst: Vorher- und Nachherfotos sind freiwillig; Abschluss ohne Bild mit ausdrücklicher Leistungsbestätigung. Fotobereich eingeklappt, vorhandene Bildentwürfe sichtbar. Upload-Validierung für ausgewählte Fotos bleibt erhalten.",
     "Winterdienst: tägliche automatische Saisonvorbereitung für heute und die nächsten drei Tage, Archivierung nicht ausgelöster Alttouren, aktive überfällige Touren bleiben offen; manuelle Anlage nur für Sondereinsätze. Serverlauf alle 15 Minuten, Berliner Datum, Qualifikations- und Abwesenheitsprüfung.",

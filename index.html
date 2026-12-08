@@ -12853,7 +12853,7 @@ BACKEND: keine neue SQL-/RLS-Änderung.
    - Read-only-Einsatzansicht bleibt unverändert.
    - Keine SQL-, RLS-, Edge-, Login-, Rollen- oder Mandantenlogik geändert.
 */
-let APP_VERSION='3.57.43';
+let APP_VERSION='3.57.44';
 let APP_RELEASE_DATE='08.12.2026';
 let APP_RELEASE_TIME=''; // Q-Gate Versionierung: alle aktuellen sichtbaren Build-/Versionsmarker werden zentral aus APP_VERSION synchronisiert.
 /* RELEASE 2.20.79 | Basis 2.20.78 | 17.09.2026
@@ -27100,15 +27100,10 @@ async function loadDashboardWinterSummary(){
 
     if(panel)panel.style.display='block';
 
-    wsState={...wsState,
-      objectAssignments:assignments||[],
-      runs:Array.isArray(runs)?runs:[],
-      executions:Array.isArray(executions)?executions:[]
-    };
-
+    // Dashboard-Daten sind eine Teilmenge. Niemals den Fachmodulzustand überschreiben.
     const objectIds=isObjectManagerDashboardRole()
       ? [...new Set((executions||[]).map(e=>String(e.object_id||'')).filter(Boolean))]
-      : wsWinterObjectIds();
+      : wsWinterObjectIds(assignments);
 
     const weatherResults=await Promise.allSettled(
       objectIds.map(id=>wsWeatherRequest(id,'forecast',false))
@@ -27980,14 +27975,7 @@ async function refreshObjectManagerTours(){
       winterWeatherByRun:weatherByRun
     };
 
-    // Winterdienstmodul synchron halten, damit ein Klick ohne erneuten Ladeverlust
-    // direkt denselben persönlichen Run darstellen kann.
-    wsState={
-      ...wsState,
-      runs:Array.isArray(winterRuns)?winterRuns:[],
-      executions:Array.isArray(winterExecutions)?winterExecutions:[]
-    };
-
+    // Das Fachmodul lädt beim Öffnen seinen eigenen vollständigen Datenbestand.
     syncObjectManagerTourPanelVisibility();
     renderObjectManagerUnifiedTours();
     renderObjectManagerDashboardFocus();
@@ -28166,7 +28154,7 @@ function objectManagerTodayWinterRuns(){
   if(!isObjectManagerDashboardRole())return [];
   const today=wsToday();
   const uid=String(currentUserId()||'');
-  return (wsState.runs||[])
+  return (objectManagerTourDashboardState.winterRuns||[])
     .filter(r=>String(r.assigned_user_id||'')===uid)
     .filter(r=>String(r.service_date||'')===today)
     .filter(r=>!['completed','cancelled'].includes(String(r.status||'').toLowerCase()));
@@ -34713,7 +34701,7 @@ function wsWeatherNumber(v,digits=1,suffix=''){
   const n=Number(v);
   return Number.isFinite(n)?`${n.toFixed(digits)}${suffix}`:'—';
 }
-function wsWinterObjectIds(){
+function wsWinterObjectIds(assignments=wsState.objectAssignments){
   // 2.68: Nur noch Winterdienst-Zuweisungen rendern, deren Objekt
   // im aktuell geladenen Objektbestand tatsächlich noch existiert.
   // Verhindert verwaiste Wetterkarten nach einer Objektlöschung.
@@ -34723,7 +34711,7 @@ function wsWinterObjectIds(){
       .filter(Boolean)
   );
 
-  return [...new Set((wsState.objectAssignments||[])
+  return [...new Set((assignments||[])
     .filter(a=>a.active!==false && String(a.process_type||'')==='winter_service')
     .map(a=>String(a.object_id||''))
     .filter(id=>id && liveObjectIds.has(id)))];
@@ -36462,17 +36450,31 @@ function wsWinterDispatchLabel(run){
   }
 }
 
+async function wsFetchRunForAction(runId){
+  const org=wsOrg();
+  const id=String(runId||'');
+  if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))throw new Error('Ungültige Tour-ID.');
+  const rows=await cloudRequest(`winter_service_runs?select=*&id=eq.${encodeURIComponent(id)}&organization_id=eq.${encodeURIComponent(org)}&limit=1`);
+  if(wsOrg()!==org)throw new Error('Der Mandant wurde gewechselt. Bitte Tour erneut auswählen.');
+  const run=(Array.isArray(rows)?rows:[]).find(r=>String(r.id)===id&&String(r.organization_id)===org);
+  if(!run)throw new Error('Winterdiensttour nicht vorhanden oder keine Berechtigung. Bitte Ansicht aktualisieren.');
+  return run;
+}
+const wsDispatchPending=new Set();
 async function wsDispatchWinterRun(runId){
-  const run=(wsState.runs||[]).find(r=>String(r.id||'')===String(runId||''));
-  if(!run)return alert('Winterdiensttour nicht gefunden.');
   if(!wsCanManageWinterRunAssignment())return alert('Nur die Disposition/Administration darf einen Einsatz auslösen.');
+  if(wsDispatchPending.has(runId))return;
+  wsDispatchPending.add(runId);
+  try{
+  const run=await wsFetchRunForAction(runId);
   if(['completed','cancelled'].includes(String(run.status||'').toLowerCase()))return alert('Abgeschlossene oder abgebrochene Touren können nicht ausgelöst werden.');
   if(run.dispatched_at)return alert(`Der Einsatz wurde bereits am ${wsWinterDispatchLabel(run)} ausgelöst.`);
 
+  if(!run.assigned_user_id)return alert('Bitte zuerst einen verantwortlichen Mitarbeiter zuweisen.');
   const assignee=wsWinterUserLabel(run.assigned_user_id)||'den zugewiesenen Mitarbeiter';
   if(!confirm(`Winterdiensteinsatz jetzt auslösen?\n\nEmpfänger: ${assignee}\n\nDer Mitarbeiter erhält den verbindlichen Auftrag zum Ausrücken per E-Mail.`))return;
 
-  try{
+    if(wsOrg()!==String(run.organization_id))throw new Error('Der Mandant wurde gewechselt. Bitte Tour erneut auswählen.');
     const rows=await cloudRequest('rpc/dispatch_winter_service_run_v1',{
       method:'POST',
       body:JSON.stringify({
@@ -36486,6 +36488,7 @@ async function wsDispatchWinterRun(runId){
     const result=Array.isArray(rows)?rows[0]:rows;
 
     if(!result?.delivery_created){
+      if(result?.dispatched_at){await loadWinterService();return alert('Einsatz wurde bereits ausgelöst.');}
       throw new Error(result?.message||'Die Einsatzmail konnte nicht in die Versandqueue eingestellt werden.');
     }
 
@@ -36503,7 +36506,7 @@ async function wsDispatchWinterRun(runId){
   }catch(e){
     console.error('Winterdiensteinsatz konnte nicht ausgelöst werden',e);
     alert('Winterdiensteinsatz konnte nicht ausgelöst werden: '+(e.message||e));
-  }
+  }finally{wsDispatchPending.delete(runId);}
 }
 
 function wsRenderRuns(){
@@ -36693,9 +36696,10 @@ function wsRunStatus(r){
   const xs=wsState.executions.filter(x=>String(x.run_id)===String(r.id));
   const persisted=String(r?.status||'').toLowerCase();
   if(persisted==='cancelled')return 'cancelled';
-  if(xs.length && xs.every(x=>String(x.status)==='completed'))return 'completed';
+  if(persisted==='completed'||(xs.length && xs.every(x=>String(x.status)==='completed')))return 'completed';
+  // Ein vorab geöffneter Dokumentationsentwurf ist kein Ausrückauftrag.
+  if(!r.dispatched_at)return 'planned';
   if(xs.some(x=>['active','completed'].includes(String(x.status))))return 'active';
-  if(persisted==='completed')return 'completed';
   if(persisted==='active'||persisted==='in_progress')return 'active';
   return 'planned';
 }
@@ -36727,11 +36731,10 @@ function wsReassignmentReasonLabel(code){
   })[String(code||'')]||String(code||'');
 }
 async function wsOpenReassignRunModal(runId){
-  const run=(wsState.runs||[]).find(r=>String(r.id||'')===String(runId||''));
-  if(!run)return alert('Winterdiensttour nicht gefunden.');
   if(!wsCanManageWinterRunAssignment())return alert('Keine Berechtigung zur Umbesetzung.');
 
   try{
+    const run=await wsFetchRunForAction(runId);
     const rows=await cloudRequest('rpc/get_winter_run_reassignment_candidates_v1',{
       method:'POST',
       body:JSON.stringify({p_run_id:runId})
@@ -36848,11 +36851,11 @@ function wsRunCard(r){
   const completed=xs.filter(x=>String(x.status)==='completed').length;
   const nextOpen=xs.find(x=>String(x.status||'planned')==='planned')||null;
   const nextOpenName=nextOpen?objName(nextOpen.object_id):'';
-  const activeStops=xs.filter(x=>String(x.status)==='active');
+  const activeStops=xs.filter(x=>r.dispatched_at&&String(x.status)==='active');
 
   const stopButtons=xs.map((x,i)=>{
     const name=objName(x.object_id);
-    const stopStatus=String(x.status||'planned');
+    const stopStatus=!r.dispatched_at&&x.status==='active'&&!x.started_at?'planned':String(x.status||'planned');
     const statusLabel=wsStatusLabel(stopStatus);
     const action=wsServiceActionLabel(x.service_action);
     const selected=String(x.id)===String(wsSelectedExecutionId);
@@ -37214,6 +37217,7 @@ async function wsOpenOrCreateDocumentation(executionId){
 
   const run=wsState.runs.find(r=>String(r.id||'')===String(x.run_id||''))||null;
   const object=(db.objects||[]).find(o=>String(o.id||'')===String(x.object_id||''))||null;
+  if(!run?.dispatched_at&&x.status!=='completed')return alert('Bitte zuerst den Winterdiensteinsatz auslösen.');
 
   try{
     // Existing documentation needs no creation RPC. Reload first so a completed
@@ -37379,9 +37383,9 @@ async function wsOpenExecution(id){
           `:linkedId?`
             <div class="muted" style="margin-top:8px">Dokumentation ist verknüpft, aber noch nicht lokal geladen.</div>
           `:''}
-          <button type="button" class="primary" style="margin-top:12px" onclick="${documentationDone?'wsViewExecutionDocumentation':'wsOpenOrCreateDocumentation'}('${wsEsc(id)}')">
+          ${documentationDone||run?.dispatched_at?`<button type="button" class="primary" style="margin-top:12px" onclick="${documentationDone?'wsViewExecutionDocumentation':'wsOpenOrCreateDocumentation'}('${wsEsc(id)}')">
             ${documentationDone?'Leistungsnachweis anzeigen':'Leistung dokumentieren'}
-          </button>
+          </button>`:'<div class="muted" style="margin-top:12px">Leistungsdokumentation nach Auslösen des Einsatzes verfügbar.</div>'}
         </div>
       </div>
 
@@ -41594,7 +41598,7 @@ async function dsIntakeSubmit(){
 }
 </script>
 <script type="module">
-import {mountPrivateOffers} from './private-offers-module.js?v=3.57.43';
+import {mountPrivateOffers} from './private-offers-module.js?v=3.57.44';
 window.dsPrivateOffersMount=()=>{
  const organizationId=currentOrganizationId();
  const root=document.getElementById('privateOffersRoot');
@@ -41629,7 +41633,7 @@ window.dsOpenPersonnelFromMenu=function(){
 };
 </script>
 <script type="module">
-import {mountTenantMasterdata} from './tenant-masterdata-module.js?v=3.57.43';
+import {mountTenantMasterdata} from './tenant-masterdata-module.js?v=3.57.44';
 import {createTenantLogoStorage} from './tenant-logo-storage.js?v=3.57.34';
 window.dsTenantLogoStorageFor=(organizationId)=>createTenantLogoStorage({organizationId,request:async(path,options)=>{
   if(!cloudSession?.access_token)throw Error('Bitte anmelden.');
@@ -41650,7 +41654,7 @@ window.dsEditTenantMasterdata=()=>{
 };
 </script>
 <script type="module">
-import {mountWasteMonitoring} from './waste-monitoring.js?v=3.57.43';
+import {mountWasteMonitoring} from './waste-monitoring.js?v=3.57.44';
 window.dsWasteMountObject=objectId=>{
   const organizationId=currentOrganizationId();
   const root=document.getElementById('dsWasteObjectRoot');
