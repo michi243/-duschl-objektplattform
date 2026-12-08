@@ -1,3 +1,7 @@
+# 3.57.41 – 08.12.2026
+
+- Saisonabhängige automatische Winterdienstvorbereitung für heute und die nächsten drei Tage; nicht ausgelöste Alttouren archiviert, ausgelöste offene Touren bleiben offen. Sondereinsätze weiterhin manuell. Serverprüfung alle 15 Minuten, Zeitzone Europe/Berlin; keine automatische Auslösung.
+
 ## v3.57.40 – 27.11.2026 – Winterdienst-Leistungsnachweis lesend öffnen
 
 - Separater Anzeigeweg für abgeschlossene Nachweise; keine Erzeugungs-RPC oder Bearbeitungsdialoge.

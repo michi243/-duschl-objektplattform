@@ -60,7 +60,7 @@ jobs:
           node --check tenant-masterdata-module.js
           node --check tenant-logo-storage.js
           node --check private-offers-module.js
-          node --test tests/workforce-planning.test.cjs tests/personnel-assignment-gate.test.cjs tests/resource-personnel-link.test.cjs tests/platform-admin-time-role.test.cjs tests/repository-cleanup.test.cjs tests/sales-inquiries-gate.test.cjs tests/sales-offer-document.test.cjs tests/object-role-overview.test.cjs
+          node --test tests/workforce-planning.test.cjs tests/personnel-assignment-gate.test.cjs tests/resource-personnel-link.test.cjs tests/platform-admin-time-role.test.cjs tests/repository-cleanup.test.cjs tests/sales-inquiries-gate.test.cjs tests/sales-offer-document.test.cjs tests/object-role-overview.test.cjs tests/winter-maintenance.test.cjs
       - name: Central release and cache key
         run: |
           node - <<'NODE'
