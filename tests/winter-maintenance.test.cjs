@@ -23,3 +23,15 @@ test('manual preparation is explicitly a special run and archived details are re
  assert.ok(html.includes('Wirklich einen zusätzlichen Sondereinsatz anlegen?'));
  assert.ok(html.includes('Dieser vorbereitete Einsatz wurde automatisch archiviert.'));
 });
+
+test('winter quick completion works with zero photos and keeps explicit confirmation',async()=>{
+ const code=html.slice(html.indexOf('async function wsSaveQuickFinding(id,done){'),html.indexOf('function openFindingModal(',html.indexOf('async function wsSaveQuickFinding(id,done){')));
+ const root={dataset:{},querySelectorAll:()=>[]};
+ const status={value:''},completion={value:''};let saved=null;
+ const c={document:{getElementById:id=>({wsQuickFinding:root,fStatus:status,fCompletionType:completion})[id]},photoDraft:{before:[],after:[]},wsQuickWriteRecovery:()=>true,saveFinding:async id=>{saved=id},alert:msg=>{throw Error(msg)}};
+ vm.createContext(c);vm.runInContext(code,c);await c.wsSaveQuickFinding('finding',true);
+ assert.equal(saved,'finding');assert.equal(status.value,'Erledigt');assert.equal(completion.value,'Leistung durchgeführt');
+ assert.doesNotMatch(html,/Für den Winterdienstabschluss fehlt ein Nachherfoto|Für den Abschluss bitte mindestens ein Nachherfoto/);
+ assert.ok(html.includes('Fotos hinzufügen (optional)'));
+ assert.ok(html.includes("if(finalWinterStatus)"));
+});

@@ -1,3 +1,7 @@
+# 3.57.42 – 08.12.2026
+
+- Winterdienst: Abschluss ohne Fotos möglich; optionale Fotodokumentation standardmäßig eingeklappt, vorhandene Entwürfe bleiben sichtbar. Ausgewählte Fotos werden weiterhin vor dem Abschluss gespeichert.
+
 # 3.57.41 – 08.12.2026
 
 - Saisonabhängige automatische Winterdienstvorbereitung für heute und die nächsten drei Tage; nicht ausgelöste Alttouren archiviert, ausgelöste offene Touren bleiben offen. Sondereinsätze weiterhin manuell. Serverprüfung alle 15 Minuten, Zeitzone Europe/Berlin; keine automatische Auslösung.
