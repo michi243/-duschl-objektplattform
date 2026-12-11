@@ -1,0 +1,16 @@
+name: Winter weather evidence checks
+on:
+  pull_request:
+    paths: ['edge-functions/**', 'tests/winter-weather-evidence.test.cjs', '.github/workflows/winter-weather-evidence.yml']
+  push:
+    branches: [main]
+    paths: ['edge-functions/**', 'tests/winter-weather-evidence.test.cjs', '.github/workflows/winter-weather-evidence.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/winter-weather-evidence.test.cjs tests/winter-maintenance.test.cjs
